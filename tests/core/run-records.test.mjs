@@ -187,6 +187,34 @@ describe("lib/run-records.mjs persistence and safety", () => {
     r1.update({ lastActivityAt: 2500 });
     assert.equal(listRuns(env).find((r) => r.runId === "run-2").lastActivityAt, 2500);
   });
+
+  it("listRuns and pruneRuns never open auth.json, .key, or credential files", (t) => {
+    const { env } = makeTempEnv();
+    const runsDir = harnessPaths(env).runs;
+    const secretFiles = [
+      path.join(runsDir, "auth.json"),
+      path.join(runsDir, "credentials.json"),
+      path.join(runsDir, ".credentials.json"),
+      path.join(runsDir, "api.key"),
+    ];
+    for (const secretPath of secretFiles) {
+      writeFileAtomic(secretPath, '{"secret":"do-not-read"}\n', { env });
+    }
+    createRun({ runId: "run-clean", startedAt: 1000 }, env);
+
+    const readPaths = [];
+    t.mock.method(fs, "readFileSync", ((orig) => function (...args) {
+      readPaths.push(String(args[0]));
+      return orig.apply(this, args);
+    })(fs.readFileSync));
+
+    assert.deepEqual(listRuns(env).map((r) => r.runId), ["run-clean"]);
+    pruneRuns({ env, now: 1_000_000_000_000 });
+    for (const touched of readPaths) {
+      const base = path.basename(touched).toLowerCase();
+      assert.equal(base === "auth.json" || base.endsWith(".key") || base.includes("credential"), false, `read sensitive file: ${touched}`);
+    }
+  });
 });
 
 describe("lib/run-records.mjs sweepRuns adversarial rules", () => {
