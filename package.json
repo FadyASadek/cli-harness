@@ -1,0 +1,14 @@
+{
+  "name": "cli-harness",
+  "version": "0.1.0",
+  "description": "Zero-dependency local harness for orchestrating coding CLI workers with watchdog, run records, and live board.",
+  "private": false,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
