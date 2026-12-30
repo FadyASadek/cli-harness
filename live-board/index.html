@@ -1,0 +1,3266 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live Board</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-page: #f5f7fa;
+      --bg-surface: #ffffff;
+      --bg-subtle: #eef2f6;
+      --bg-hover: #e4eaf1;
+      --border: #d4dce5;
+      --border-strong: #b4c0ce;
+      --text-primary: #111827;
+      --text-secondary: #3f4c5e;
+      --text-muted: #526071;
+      --accent: #1d4ed8;
+      --accent-soft: #e8f0fe;
+      --accent-fg: #1e40af;
+
+      --ok-bg: #e7f6ec;
+      --ok-border: #8ecba4;
+      --ok-fg: #14532d;
+
+      --warn-bg: #fef3c7;
+      --warn-border: #d49b24;
+      --warn-fg: #78350f;
+
+      --wait-bg: #fffbeb;
+      --wait-border: #d97706;
+      --wait-accent: #b45309;
+      --wait-heading: #78350f;
+
+      --danger-bg: #fee2e2;
+      --danger-border: #dc2626;
+      --danger-fg: #991b1b;
+
+      --neutral-bg: #f1f5f9;
+      --neutral-border: #cbd5e1;
+      --neutral-fg: #334155;
+
+      --code-bg: #f1f4f8;
+      --code-border: #d4dce5;
+      --focus-ring: #1d4ed8;
+
+      --font-sans: "Cairo", "Tajawal", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "Cascadia Mono", "Consolas", "Courier New", ui-monospace, monospace;
+      --radius-sm: 4px;
+      --radius-md: 8px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-page: #0f141b;
+        --bg-surface: #161d26;
+        --bg-subtle: #1e2733;
+        --bg-hover: #263140;
+        --border: #2c3847;
+        --border-strong: #425268;
+        --text-primary: #f1f5f9;
+        --text-secondary: #c0ccdc;
+        --text-muted: #98a8bc;
+        --accent: #60a5fa;
+        --accent-soft: #1a2d49;
+        --accent-fg: #93c5fd;
+
+        --ok-bg: #122b1d;
+        --ok-border: #2e754a;
+        --ok-fg: #86efac;
+
+        --warn-bg: #2e230e;
+        --warn-border: #9a6c18;
+        --warn-fg: #fcd34d;
+
+        --wait-bg: #251c0c;
+        --wait-border: #b47b1a;
+        --wait-accent: #f59e0b;
+        --wait-heading: #fde68a;
+
+        --danger-bg: #331517;
+        --danger-border: #a6343a;
+        --danger-fg: #fca5a5;
+
+        --neutral-bg: #1f2937;
+        --neutral-border: #3a4657;
+        --neutral-fg: #cbd5e1;
+
+        --code-bg: #111720;
+        --code-border: #2c3847;
+        --focus-ring: #60a5fa;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--text-primary);
+      background-color: var(--bg-page);
+      -webkit-text-size-adjust: 100%;
+    }
+
+    html[dir="rtl"] {
+      line-height: 1.55;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: clip;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .ltr-iso {
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    html[dir="rtl"] .worker-field-value.ltr-iso,
+    html[dir="rtl"] .checklist-text,
+    html[dir="rtl"] .worker-title,
+    html[dir="rtl"] .group-title,
+    html[dir="rtl"] .session-title,
+    html[dir="rtl"] .session-summary {
+      text-align: right;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .icon {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      flex: 0 0 auto;
+      vertical-align: -2px;
+    }
+
+    .icon-sm {
+      width: 12px;
+      height: 12px;
+      vertical-align: -1px;
+    }
+
+    .swatch-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      flex: 0 0 auto;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 8px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    .metrics-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .metric-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      line-height: 1.3;
+      max-width: 100%;
+    }
+
+    .metric-pill.is-warn {
+      background-color: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-fg);
+    }
+
+    .metric-label {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .metric-pill.is-warn .metric-label,
+    .metric-pill.is-warn .metric-value {
+      color: var(--warn-fg);
+    }
+
+    .metric-value {
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .lang-switch {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-subtle);
+      overflow: hidden;
+    }
+
+    .lang-btn {
+      border: 0;
+      background: transparent;
+      padding: 4px 9px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      line-height: 1.25;
+    }
+
+    .lang-btn + .lang-btn {
+      border-inline-start: 1px solid var(--border-strong);
+    }
+
+    .lang-btn:hover {
+      background-color: var(--bg-hover);
+    }
+
+    .lang-btn[aria-pressed="true"] {
+      background-color: var(--accent);
+      color: #ffffff;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .lang-btn[aria-pressed="true"] {
+        color: #0b1220;
+      }
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--neutral-border);
+      background-color: var(--neutral-bg);
+      color: var(--neutral-fg);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.3;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+
+    .badge-ok {
+      background-color: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-fg);
+    }
+
+    .badge-warn {
+      background-color: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-fg);
+    }
+
+    .badge-danger {
+      background-color: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger-fg);
+    }
+
+    .badge-accent {
+      background-color: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+    }
+
+    .badge-orchestrator {
+      background-color: var(--bg-subtle);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .alerts-region {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    .connection-banner {
+      margin-top: 10px;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--danger-border);
+      border-inline-start-width: 4px;
+      background-color: var(--danger-bg);
+      color: var(--danger-fg);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .connection-banner-body {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      min-width: 0;
+      flex: 1 1 240px;
+    }
+
+    .connection-banner-title {
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .connection-banner-detail {
+      margin: 2px 0 0;
+      font-size: 13px;
+    }
+
+    .btn-secondary {
+      border: 1px solid var(--border-strong);
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 5px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--bg-hover);
+    }
+
+    .warnings-panel {
+      margin-top: 10px;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--warn-border);
+      border-inline-start-width: 4px;
+      background-color: var(--warn-bg);
+      color: var(--warn-fg);
+    }
+
+    .warnings-heading {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      font-size: 13px;
+      margin: 0 0 6px;
+    }
+
+    .warnings-list {
+      margin: 0;
+      padding-inline-start: 18px;
+      font-size: 13px;
+    }
+
+    .warnings-list li {
+      overflow-wrap: anywhere;
+      margin: 2px 0;
+    }
+
+    .notice-banner {
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background-color: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 13px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tabs-bar {
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      margin-top: 8px;
+    }
+
+    .tabs-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    .tabs-list {
+      display: flex;
+      align-items: stretch;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      padding-top: 4px;
+    }
+
+    .session-tab {
+      flex: 0 0 auto;
+      max-width: 300px;
+      border: 1px solid transparent;
+      border-bottom: 0;
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
+      background: transparent;
+      padding: 8px 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--text-secondary);
+      text-align: start;
+      position: relative;
+      min-width: 0;
+    }
+
+    .session-tab:hover {
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+
+    .session-tab[aria-selected="true"] {
+      background-color: var(--bg-page);
+      border-color: var(--border);
+      color: var(--text-primary);
+      font-weight: 600;
+      box-shadow: inset 0 2px 0 var(--accent);
+    }
+
+    .tab-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 170px;
+      font-size: 13.5px;
+    }
+
+    .tab-count {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+
+    .tab-waiting-flag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: var(--radius-sm);
+      background-color: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-fg);
+      white-space: nowrap;
+    }
+
+    .workspace {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 14px 16px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    #sessionView {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      min-width: 0;
+    }
+
+    .session-header {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .session-header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px 16px;
+    }
+
+    .session-title-block {
+      min-width: 0;
+      flex: 1 1 280px;
+    }
+
+    .session-title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .session-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+
+    .session-summary {
+      margin: 6px 0 0;
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      overflow-wrap: anywhere;
+    }
+
+    .session-timer-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border);
+      flex: 0 0 auto;
+    }
+
+    .session-timer-label {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .session-timer-value {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .session-meta-grid {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 16px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+
+    .meta-item {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .meta-key {
+      color: var(--text-muted);
+      font-weight: 600;
+      flex: 0 0 auto;
+    }
+
+    .meta-val {
+      color: var(--text-primary);
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+
+    .progress-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-inline-start: auto;
+    }
+
+    .progress-bar {
+      width: 96px;
+      height: 8px;
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background-color: var(--bg-subtle);
+      appearance: none;
+    }
+
+    .progress-bar::-webkit-progress-bar {
+      background-color: var(--bg-subtle);
+    }
+
+    .progress-bar::-webkit-progress-value {
+      background-color: var(--ok-fg);
+    }
+
+    .progress-bar::-moz-progress-bar {
+      background-color: var(--ok-fg);
+    }
+
+    .waiting-box {
+      background-color: var(--wait-bg);
+      border: 1px solid var(--wait-border);
+      border-inline-start: 4px solid var(--wait-accent);
+      border-radius: var(--radius-md);
+      padding: 12px 16px;
+    }
+
+    .waiting-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .waiting-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--wait-heading);
+    }
+
+    .waiting-list {
+      margin: 0;
+      padding-inline-start: 20px;
+      color: var(--text-primary);
+    }
+
+    .waiting-list li {
+      margin: 4px 0;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+
+    details.panel {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      min-width: 0;
+    }
+
+    details.panel > summary {
+      list-style: none;
+      padding: 11px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    details.panel > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.panel > summary:hover {
+      background-color: var(--bg-subtle);
+    }
+
+    details.panel[open] > summary {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-summary-start {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .panel-summary-badges {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chevron {
+      transition: transform 0.12s ease;
+    }
+
+    details[open] > summary .chevron {
+      transform: rotate(90deg);
+    }
+
+    html[dir="rtl"] details:not([open]) > summary .chevron {
+      transform: rotate(180deg);
+    }
+
+    .panel-body {
+      padding: 12px 16px;
+    }
+
+    .panel-empty {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 13.5px;
+    }
+
+    .workers-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
+      gap: 10px;
+    }
+
+    .worker-card {
+      border: 1px solid var(--border);
+      border-inline-start-width: 4px;
+      border-radius: var(--radius-md);
+      background-color: var(--bg-page);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .worker-card.tone-ok {
+      border-inline-start-color: var(--ok-fg);
+    }
+
+    .worker-card.tone-warn {
+      border-inline-start-color: var(--warn-border);
+    }
+
+    .worker-card.tone-danger {
+      border-inline-start-color: var(--danger-border);
+    }
+
+    .worker-card.tone-neutral {
+      border-inline-start-color: var(--border-strong);
+    }
+
+    .worker-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 6px 10px;
+      min-width: 0;
+    }
+
+    .worker-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+      min-width: 0;
+      flex: 1 1 180px;
+    }
+
+    .worker-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      flex: 0 1 auto;
+    }
+
+    .worker-meta {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px 10px;
+      font-size: 12.5px;
+    }
+
+    .worker-field {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .worker-field.span-full {
+      grid-column: 1 / -1;
+    }
+
+    .worker-field-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .worker-field-value {
+      color: var(--text-primary);
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+
+    .worker-command-box {
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .worker-command-row {
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .command-code {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 5px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--code-border);
+      background-color: var(--code-bg);
+      font-size: 12px;
+      overflow-x: auto;
+      white-space: nowrap;
+      display: block;
+    }
+
+    .copy-btn {
+      flex: 0 0 auto;
+      border: 1px solid var(--border-strong);
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .copy-btn:hover {
+      background-color: var(--bg-hover);
+    }
+
+    .copy-btn.is-copied {
+      background-color: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-fg);
+    }
+
+    .checklist-groups {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    details.checklist-group {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background-color: var(--bg-page);
+      min-width: 0;
+    }
+
+    details.checklist-group > summary {
+      list-style: none;
+      padding: 8px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      cursor: pointer;
+      user-select: none;
+      background-color: var(--bg-subtle);
+    }
+
+    details.checklist-group > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.checklist-group > summary:hover {
+      background-color: var(--bg-hover);
+    }
+
+    details.checklist-group[open] > summary {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .group-title-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1 1 180px;
+    }
+
+    .group-title {
+      font-weight: 700;
+      font-size: 13.5px;
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+
+    .group-counts {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .checklist-items {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .checklist-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 7px 12px;
+      border-top: 1px solid var(--border);
+      min-width: 0;
+    }
+
+    .checklist-item:first-child {
+      border-top: 0;
+    }
+
+    .checklist-item.depth-1 {
+      padding-inline-start: 28px;
+    }
+
+    .checklist-item.depth-2 {
+      padding-inline-start: 44px;
+    }
+
+    .checklist-item.depth-3 {
+      padding-inline-start: 60px;
+    }
+
+    .checklist-item.depth-4 {
+      padding-inline-start: 76px;
+    }
+
+    .checklist-item.state-in-progress {
+      background-color: var(--accent-soft);
+    }
+
+    .checklist-state-icon {
+      margin-top: 2px;
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .checklist-item.state-done .checklist-state-icon {
+      color: var(--ok-fg);
+    }
+
+    .checklist-item.state-in-progress .checklist-state-icon {
+      color: var(--accent-fg);
+    }
+
+    .checklist-item.state-pending .checklist-state-icon {
+      color: var(--text-muted);
+    }
+
+    .checklist-content {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 8px;
+    }
+
+    .checklist-text {
+      font-size: 13.5px;
+      overflow-wrap: anywhere;
+      min-width: 0;
+      flex: 1 1 220px;
+    }
+
+    .checklist-item.state-done .checklist-text {
+      color: var(--text-secondary);
+    }
+
+    .checklist-tags {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .hash-chip {
+      font-size: 11.5px;
+      padding: 1px 6px;
+      border-radius: var(--radius-sm);
+      background-color: var(--code-bg);
+      border: 1px solid var(--code-border);
+      color: var(--text-primary);
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    .empty-state {
+      padding: 36px 20px;
+      text-align: center;
+    }
+
+    .empty-state-title {
+      margin: 0 0 6px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .empty-state-detail {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 13.5px;
+    }
+
+    @media (max-width: 640px) {
+      .topbar-inner {
+        padding: 8px 12px;
+        gap: 6px 8px;
+      }
+
+      .brand-group {
+        flex: 1 1 auto;
+      }
+
+      .metrics-strip {
+        order: 3;
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px;
+      }
+
+      .metric-pill {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        padding: 5px 8px;
+        font-size: 12px;
+      }
+
+      .alerts-region,
+      .tabs-inner {
+        padding: 0 12px;
+      }
+
+      .workspace {
+        padding: 10px 12px 24px;
+        gap: 10px;
+      }
+
+      #sessionView {
+        gap: 10px;
+      }
+
+      .session-header {
+        padding: 12px;
+      }
+
+      .session-timer-box {
+        width: 100%;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .progress-wrap {
+        margin-inline-start: 0;
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      details.panel > summary,
+      .panel-body {
+        padding: 10px 12px;
+      }
+
+      .worker-meta {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .worker-command-row {
+        flex-direction: column;
+      }
+
+      .copy-btn {
+        justify-content: center;
+      }
+
+      .checklist-item.depth-1 {
+        padding-inline-start: 20px;
+      }
+
+      .checklist-item.depth-2 {
+        padding-inline-start: 30px;
+      }
+
+      .checklist-item.depth-3 {
+        padding-inline-start: 40px;
+      }
+
+      .checklist-item.depth-4 {
+        padding-inline-start: 48px;
+      }
+
+      .tab-title {
+        max-width: 130px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <span id="brandTitle" class="brand-title"></span>
+        <span id="connPill" class="badge" aria-live="polite"></span>
+      </div>
+      <div class="metrics-strip" id="metricsStrip" aria-label="Board summary">
+        <div class="metric-pill" id="metricSessions">
+          <span class="metric-label" id="metricSessionsLabel"></span>
+          <span class="metric-value tabular ltr-iso" id="metricSessionsValue">—</span>
+        </div>
+        <div class="metric-pill" id="metricWorkers">
+          <span class="metric-label" id="metricWorkersLabel"></span>
+          <span class="metric-value tabular ltr-iso" id="metricWorkersValue">—</span>
+        </div>
+        <div class="metric-pill" id="metricMemory">
+          <span class="metric-label" id="metricMemoryLabel"></span>
+          <span class="metric-value tabular ltr-iso" id="metricMemoryValue">—</span>
+        </div>
+        <div class="metric-pill" id="metricWarnings">
+          <span class="metric-label" id="metricWarningsLabel"></span>
+          <span class="metric-value tabular" id="metricWarningsValue">0</span>
+        </div>
+      </div>
+      <div class="topbar-controls">
+        <div class="lang-switch" role="group" id="langSwitch">
+          <button type="button" class="lang-btn" id="langEnBtn" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn" id="langArBtn" data-lang="ar" aria-pressed="false">العربية</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="alerts-region">
+    <section id="connectionBanner" class="connection-banner" role="alert" hidden>
+      <div class="connection-banner-body">
+        <span id="connectionBannerIcon"></span>
+        <div>
+          <p id="connectionBannerTitle" class="connection-banner-title"></p>
+          <p id="connectionBannerDetail" class="connection-banner-detail"></p>
+        </div>
+      </div>
+      <button type="button" id="retryBtn" class="btn-secondary"></button>
+    </section>
+
+    <section id="warningsPanel" class="warnings-panel" aria-live="polite" hidden>
+      <h2 id="warningsHeading" class="warnings-heading">
+        <span id="warningsHeadingIcon"></span>
+        <span id="warningsHeadingText"></span>
+      </h2>
+      <ul id="warningsList" class="warnings-list"></ul>
+    </section>
+
+    <div id="missingSessionNotice" class="notice-banner" role="status" hidden>
+      <span id="missingSessionLabel"></span>
+      <code id="missingSessionSlug" class="hash-chip ltr-iso mono"></code>
+    </div>
+  </div>
+
+  <nav id="tabsBar" class="tabs-bar" hidden>
+    <div class="tabs-inner">
+      <div id="tabsList" class="tabs-list" role="tablist"></div>
+    </div>
+  </nav>
+
+  <main class="workspace" id="workspace">
+    <section id="emptyState" class="card empty-state" hidden>
+      <h1 id="emptyTitle" class="empty-state-title"></h1>
+      <p id="emptyDetail" class="empty-state-detail"></p>
+    </section>
+
+    <section id="sessionView" hidden>
+      <article id="sessionHeader" class="card session-header">
+        <div class="session-header-top">
+          <div class="session-title-block">
+            <div class="session-title-row">
+              <h1 id="sessionTitle" class="session-title" dir="auto"></h1>
+              <span id="sessionOrchestratorBadge" class="badge badge-orchestrator"></span>
+              <span id="sessionStatusBadge" class="badge"></span>
+            </div>
+            <p id="sessionSummary" class="session-summary" dir="auto" hidden></p>
+          </div>
+          <div class="session-timer-box">
+            <span id="sessionElapsedLabel" class="session-timer-label"></span>
+            <span id="sessionElapsedValue" class="session-timer-value mono ltr-iso">—</span>
+          </div>
+        </div>
+        <div class="session-meta-grid">
+          <span class="meta-item">
+            <span id="metaStartedLabel" class="meta-key"></span>
+            <span id="metaStartedValue" class="meta-val mono ltr-iso">—</span>
+          </span>
+          <span class="meta-item">
+            <span id="metaUpdatedLabel" class="meta-key"></span>
+            <span id="metaUpdatedValue" class="meta-val">—</span>
+          </span>
+          <span class="meta-item" id="metaFolderItem">
+            <span id="metaFolderLabel" class="meta-key"></span>
+            <span id="metaFolderValue" class="meta-val mono ltr-iso">—</span>
+          </span>
+          <span class="meta-item" id="metaBranchItem">
+            <span id="metaBranchLabel" class="meta-key"></span>
+            <span id="metaBranchValue" class="meta-val mono ltr-iso">—</span>
+          </span>
+          <span class="meta-item" id="metaSessionIdItem">
+            <span id="metaSessionIdLabel" class="meta-key"></span>
+            <span id="metaSessionIdValue" class="meta-val mono ltr-iso">—</span>
+          </span>
+          <span class="progress-wrap" id="metaProgressWrap" hidden>
+            <span id="metaProgressLabel" class="meta-key"></span>
+            <progress id="metaProgressBar" class="progress-bar" max="100" value="0"></progress>
+            <span id="metaProgressValue" class="meta-val tabular ltr-iso"></span>
+          </span>
+        </div>
+      </article>
+
+      <section id="waitingBox" class="waiting-box" aria-live="polite" hidden>
+        <div class="waiting-header">
+          <span id="waitingIcon"></span>
+          <h2 id="waitingTitle" class="waiting-title"></h2>
+          <span id="waitingCountBadge" class="badge badge-warn"></span>
+        </div>
+        <ol id="waitingList" class="waiting-list"></ol>
+      </section>
+
+      <details id="workersPanel" class="panel" open>
+        <summary>
+          <span class="panel-summary-start">
+            <span id="workersChevron"></span>
+            <h2 id="workersTitle" class="panel-title"></h2>
+          </span>
+          <span id="workersSummaryBadges" class="panel-summary-badges"></span>
+        </summary>
+        <div class="panel-body">
+          <p id="workersEmpty" class="panel-empty" hidden></p>
+          <div id="workersGrid" class="workers-grid"></div>
+        </div>
+      </details>
+
+      <details id="checklistPanel" class="panel" open>
+        <summary>
+          <span class="panel-summary-start">
+            <span id="checklistChevron"></span>
+            <h2 id="checklistTitle" class="panel-title"></h2>
+          </span>
+          <span id="checklistSummaryBadges" class="panel-summary-badges"></span>
+        </summary>
+        <div class="panel-body">
+          <p id="checklistEmpty" class="panel-empty" hidden></p>
+          <div id="checklistGroups" class="checklist-groups"></div>
+        </div>
+      </details>
+    </section>
+
+    <details id="unassignedPanel" class="panel" open hidden>
+      <summary>
+        <span class="panel-summary-start">
+          <span id="unassignedChevron"></span>
+          <h2 id="unassignedTitle" class="panel-title"></h2>
+        </span>
+        <span id="unassignedSummaryBadges" class="panel-summary-badges"></span>
+      </summary>
+      <div class="panel-body">
+        <div id="unassignedGrid" class="workers-grid"></div>
+      </div>
+    </details>
+  </main>
+
+  <div id="srAnnouncer" class="sr-only" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const POLL_INTERVAL_MS = 3000;
+      const TICK_INTERVAL_MS = 1000;
+      const FETCH_TIMEOUT_MS = 15000;
+      const DEFAULT_LONG_RUN_MINUTES = 90;
+      const LOW_MEMORY_MB = 1536;
+      const LANG_STORAGE_KEY = "cli-harness.board.lang";
+      const DEFAULT_BADGE = { label: "Custom", color: "#64748b" };
+      const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+      const SVG_NS = "http://www.w3.org/2000/svg";
+
+      const STRINGS = {
+        en: {
+          appTitle: "Live Board",
+          langGroupLabel: "Language",
+          metricsAria: "Board status summary",
+          tabsAria: "Sessions",
+          sessions: "Sessions",
+          workers: "Workers",
+          freeMemory: "Free memory",
+          warnings: "Warnings",
+          live: "Live",
+          connecting: "Connecting...",
+          connectionLost: "Connection lost",
+          connectionLostCached: "Showing the last received snapshot. Retrying every 3 seconds.",
+          connectionLostEmpty: "Unable to reach the board server. Retrying every 3 seconds.",
+          lastSync: "Last sync",
+          retryNow: "Retry now",
+          warningsTitle: "Warnings",
+          missingSession: "Requested session not found:",
+          emptyTitle: "No active sessions",
+          emptyDetail: "Open a session or start a worker to see live progress here.",
+          loadingTitle: "Loading live board...",
+          loadingDetail: "Fetching current sessions and workers.",
+          untitledSession: "Untitled session",
+          untitledWorker: "Untitled worker",
+          sessionStatus: {
+            active: "Active",
+            waiting: "Waiting",
+            done: "Done",
+            idle: "Idle",
+          },
+          waitingTabFlag: "Waiting",
+          elapsed: "Elapsed",
+          started: "Started",
+          updated: "Updated",
+          folder: "Folder",
+          branch: "Branch",
+          sessionId: "Session",
+          progress: "Progress",
+          waitingHeading: "Waiting on you",
+          waitingFallback: "This session is waiting for your decision.",
+          workersHeading: "Workers",
+          unassignedHeading: "Unassigned workers",
+          workersEmpty: "No workers recorded for this session.",
+          checklistHeading: "Checklist",
+          checklistEmpty: "No checklist items yet.",
+          workerLabel: {
+            running: "Running",
+            quiet: "Quiet",
+            finished: "Finished",
+            timed_out: "Timed out",
+            failed: "Failed",
+            orphaned: "Orphaned",
+            ended: "Ended",
+            unknown: "Unknown",
+          },
+          timeoutStall: "stall",
+          timeoutLimit: "limit",
+          exitCode: "exit",
+          overLongRun: (mins) => `> ${mins} min`,
+          readOnly: "Read-only",
+          foreignHost: "Other host",
+          terminateRefused: "End refused",
+          fieldModel: "Model",
+          fieldFolder: "Folder",
+          fieldBranch: "Branch",
+          fieldPid: "PID",
+          fieldStart: "Start",
+          fieldElapsed: "Elapsed",
+          fieldLastActivity: "Last activity",
+          fieldMemory: "Memory",
+          fieldEndCommand: "End command (orphaned worker)",
+          copy: "Copy",
+          copied: "Copied",
+          copyFailed: "Copy failed",
+          copiedAnnouncement: "End command copied to clipboard.",
+          checklistState: {
+            done: "Done",
+            in_progress: "In progress",
+            pending: "Pending",
+          },
+          publishLocal: "Local",
+          publishPushed: "Pushed",
+          runningUnit: "running",
+          orphanedUnit: "orphaned",
+          inProgressUnit: "in progress",
+          doneOfTotal: (done, total) => `${done} / ${total} done`,
+          mbUnit: "MB",
+          agoSec: (s) => `${s}s ago`,
+          agoMinSec: (m, s) => `${m}m ${s}s ago`,
+          agoMin: (m) => `${m}m ago`,
+          agoHrMin: (h, m) => `${h}h ${m}m ago`,
+          agoDayHr: (d, h) => `${d}d ${h}h ago`,
+          justNow: "just now",
+          untitledGroup: "Tasks",
+        },
+        ar: {
+          appTitle: "لوحة المتابعة المباشرة",
+          langGroupLabel: "اللغة",
+          metricsAria: "ملخص حالة اللوحة",
+          tabsAria: "الجلسات",
+          sessions: "الجلسات",
+          workers: "العمال",
+          freeMemory: "الذاكرة المتاحة",
+          warnings: "التحذيرات",
+          live: "متصل",
+          connecting: "جارٍ الاتصال...",
+          connectionLost: "انقطع الاتصال",
+          connectionLostCached: "تظهر آخر بيانات وصلت. يُعاد الاتصال تلقائياً كل 3 ثوانٍ.",
+          connectionLostEmpty: "تعذر الوصول إلى خادم اللوحة. يُعاد الاتصال تلقائياً كل 3 ثوانٍ.",
+          lastSync: "آخر تحديث",
+          retryNow: "إعادة المحاولة",
+          warningsTitle: "تحذيرات",
+          missingSession: "الجلسة المطلوبة غير موجودة:",
+          emptyTitle: "لا توجد جلسات نشطة",
+          emptyDetail: "افتح جلسة أو شغّل عاملاً لعرض المتابعة المباشرة هنا.",
+          loadingTitle: "جارٍ تحميل لوحة المتابعة...",
+          loadingDetail: "يتم جلب الجلسات والعمال الحاليين.",
+          untitledSession: "جلسة بدون عنوان",
+          untitledWorker: "عامل بدون عنوان",
+          sessionStatus: {
+            active: "نشطة",
+            waiting: "بانتظارك",
+            done: "مكتملة",
+            idle: "خاملة",
+          },
+          waitingTabFlag: "بانتظارك",
+          elapsed: "المدة",
+          started: "البدء",
+          updated: "آخر تحديث",
+          folder: "المجلد",
+          branch: "الفرع",
+          sessionId: "معرّف الجلسة",
+          progress: "التقدم",
+          waitingHeading: "في انتظار قرارك",
+          waitingFallback: "هذه الجلسة متوقفة بانتظار قرارك.",
+          workersHeading: "العمال",
+          unassignedHeading: "عمال غير مرتبطين بجلسة",
+          workersEmpty: "لا يوجد عمال مسجلون لهذه الجلسة.",
+          checklistHeading: "قائمة المهام",
+          checklistEmpty: "لا توجد مهام مسجلة بعد.",
+          workerLabel: {
+            running: "يعمل",
+            quiet: "هادئ",
+            finished: "مكتمل",
+            timed_out: "انتهى الوقت",
+            failed: "فشل",
+            orphaned: "يتيم",
+            ended: "مُنهى",
+            unknown: "غير معروف",
+          },
+          timeoutStall: "توقف",
+          timeoutLimit: "حد زمني",
+          exitCode: "رمز الخروج",
+          overLongRun: (mins) => `أكثر من ${mins} دقيقة`,
+          readOnly: "قراءة فقط",
+          foreignHost: "جهاز آخر",
+          terminateRefused: "رُفض الإنهاء",
+          fieldModel: "النموذج",
+          fieldFolder: "المجلد",
+          fieldBranch: "الفرع",
+          fieldPid: "المعرّف PID",
+          fieldStart: "البدء",
+          fieldElapsed: "المدة",
+          fieldLastActivity: "آخر نشاط",
+          fieldMemory: "الذاكرة",
+          fieldEndCommand: "أمر الإنهاء (عامل يتيم)",
+          copy: "نسخ",
+          copied: "تم النسخ",
+          copyFailed: "تعذر النسخ",
+          copiedAnnouncement: "تم نسخ أمر الإنهاء إلى الحافظة.",
+          checklistState: {
+            done: "مكتمل",
+            in_progress: "قيد التنفيذ",
+            pending: "قيد الانتظار",
+          },
+          publishLocal: "محلي",
+          publishPushed: "مرفوع",
+          runningUnit: "يعمل",
+          orphanedUnit: "يتيم",
+          inProgressUnit: "قيد التنفيذ",
+          doneOfTotal: (done, total) => `${done} من ${total} مكتمل`,
+          mbUnit: "MB",
+          agoSec: (s) => `منذ ${s} ث`,
+          agoMinSec: (m, s) => `منذ ${m} د ${s} ث`,
+          agoMin: (m) => `منذ ${m} د`,
+          agoHrMin: (h, m) => `منذ ${h} س ${m} د`,
+          agoDayHr: (d, h) => `منذ ${d} ي ${h} س`,
+          justNow: "الآن",
+          untitledGroup: "المهام",
+        },
+      };
+
+      const ACTIVE_WORKER_LABELS = new Set(["running", "quiet", "orphaned"]);
+      const FINISHED_WORKER_LABELS = new Set(["finished", "timed_out", "failed", "ended", "unknown"]);
+
+      const dom = {
+        brandTitle: document.getElementById("brandTitle"),
+        connPill: document.getElementById("connPill"),
+        metricsStrip: document.getElementById("metricsStrip"),
+        metricSessionsLabel: document.getElementById("metricSessionsLabel"),
+        metricSessionsValue: document.getElementById("metricSessionsValue"),
+        metricWorkersLabel: document.getElementById("metricWorkersLabel"),
+        metricWorkersValue: document.getElementById("metricWorkersValue"),
+        metricMemory: document.getElementById("metricMemory"),
+        metricMemoryLabel: document.getElementById("metricMemoryLabel"),
+        metricMemoryValue: document.getElementById("metricMemoryValue"),
+        metricWarnings: document.getElementById("metricWarnings"),
+        metricWarningsLabel: document.getElementById("metricWarningsLabel"),
+        metricWarningsValue: document.getElementById("metricWarningsValue"),
+        langSwitch: document.getElementById("langSwitch"),
+        langEnBtn: document.getElementById("langEnBtn"),
+        langArBtn: document.getElementById("langArBtn"),
+        connectionBanner: document.getElementById("connectionBanner"),
+        connectionBannerIcon: document.getElementById("connectionBannerIcon"),
+        connectionBannerTitle: document.getElementById("connectionBannerTitle"),
+        connectionBannerDetail: document.getElementById("connectionBannerDetail"),
+        retryBtn: document.getElementById("retryBtn"),
+        warningsPanel: document.getElementById("warningsPanel"),
+        warningsHeadingIcon: document.getElementById("warningsHeadingIcon"),
+        warningsHeadingText: document.getElementById("warningsHeadingText"),
+        warningsList: document.getElementById("warningsList"),
+        missingSessionNotice: document.getElementById("missingSessionNotice"),
+        missingSessionLabel: document.getElementById("missingSessionLabel"),
+        missingSessionSlug: document.getElementById("missingSessionSlug"),
+        tabsBar: document.getElementById("tabsBar"),
+        tabsList: document.getElementById("tabsList"),
+        emptyState: document.getElementById("emptyState"),
+        emptyTitle: document.getElementById("emptyTitle"),
+        emptyDetail: document.getElementById("emptyDetail"),
+        sessionView: document.getElementById("sessionView"),
+        sessionTitle: document.getElementById("sessionTitle"),
+        sessionOrchestratorBadge: document.getElementById("sessionOrchestratorBadge"),
+        sessionStatusBadge: document.getElementById("sessionStatusBadge"),
+        sessionSummary: document.getElementById("sessionSummary"),
+        sessionElapsedLabel: document.getElementById("sessionElapsedLabel"),
+        sessionElapsedValue: document.getElementById("sessionElapsedValue"),
+        metaStartedLabel: document.getElementById("metaStartedLabel"),
+        metaStartedValue: document.getElementById("metaStartedValue"),
+        metaUpdatedLabel: document.getElementById("metaUpdatedLabel"),
+        metaUpdatedValue: document.getElementById("metaUpdatedValue"),
+        metaFolderItem: document.getElementById("metaFolderItem"),
+        metaFolderLabel: document.getElementById("metaFolderLabel"),
+        metaFolderValue: document.getElementById("metaFolderValue"),
+        metaBranchItem: document.getElementById("metaBranchItem"),
+        metaBranchLabel: document.getElementById("metaBranchLabel"),
+        metaBranchValue: document.getElementById("metaBranchValue"),
+        metaSessionIdItem: document.getElementById("metaSessionIdItem"),
+        metaSessionIdLabel: document.getElementById("metaSessionIdLabel"),
+        metaSessionIdValue: document.getElementById("metaSessionIdValue"),
+        metaProgressWrap: document.getElementById("metaProgressWrap"),
+        metaProgressLabel: document.getElementById("metaProgressLabel"),
+        metaProgressBar: document.getElementById("metaProgressBar"),
+        metaProgressValue: document.getElementById("metaProgressValue"),
+        waitingBox: document.getElementById("waitingBox"),
+        waitingIcon: document.getElementById("waitingIcon"),
+        waitingTitle: document.getElementById("waitingTitle"),
+        waitingCountBadge: document.getElementById("waitingCountBadge"),
+        waitingList: document.getElementById("waitingList"),
+        workersPanel: document.getElementById("workersPanel"),
+        workersChevron: document.getElementById("workersChevron"),
+        workersTitle: document.getElementById("workersTitle"),
+        workersSummaryBadges: document.getElementById("workersSummaryBadges"),
+        workersEmpty: document.getElementById("workersEmpty"),
+        workersGrid: document.getElementById("workersGrid"),
+        checklistPanel: document.getElementById("checklistPanel"),
+        checklistChevron: document.getElementById("checklistChevron"),
+        checklistTitle: document.getElementById("checklistTitle"),
+        checklistSummaryBadges: document.getElementById("checklistSummaryBadges"),
+        checklistEmpty: document.getElementById("checklistEmpty"),
+        checklistGroups: document.getElementById("checklistGroups"),
+        unassignedPanel: document.getElementById("unassignedPanel"),
+        unassignedChevron: document.getElementById("unassignedChevron"),
+        unassignedTitle: document.getElementById("unassignedTitle"),
+        unassignedSummaryBadges: document.getElementById("unassignedSummaryBadges"),
+        unassignedGrid: document.getElementById("unassignedGrid"),
+        srAnnouncer: document.getElementById("srAnnouncer"),
+      };
+
+      function readStoredLang() {
+        try {
+          const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
+          return saved === "ar" || saved === "en" ? saved : null;
+        } catch {
+          return null;
+        }
+      }
+
+      const initialStoredLang = readStoredLang();
+
+      const app = {
+        lang: initialStoredLang || "en",
+        hasUserLang: initialStoredLang !== null,
+        longRunMinutes: DEFAULT_LONG_RUN_MINUTES,
+        board: null,
+        lastStructuralJson: null,
+        hasLoaded: false,
+        connectionLost: false,
+        lastSyncAt: null,
+        clockOffsetMs: 0,
+        requestedSlug: readUrlSessionSlug(),
+        selectedSlug: null,
+        missingRequestedSlug: null,
+        foundRequestedSlug: null,
+        inFlight: false,
+        openSections: new Map(),
+        suppressToggleTracking: false,
+        currentSessionRef: null,
+        renderedWorkers: new Map(),
+        tickTimerId: null,
+      };
+
+      function saveLang(lang) {
+        try {
+          window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+        } catch {
+          // Ignore storage quota or privacy restrictions.
+        }
+      }
+
+      function readUrlSessionSlug() {
+        try {
+          const val = new URLSearchParams(window.location.search).get("session");
+          return val && val.length > 0 ? val : null;
+        } catch {
+          return null;
+        }
+      }
+
+      function t() {
+        return STRINGS[app.lang] || STRINGS.en;
+      }
+
+      function getCurrentNow() {
+        return Date.now() + app.clockOffsetMs;
+      }
+
+      function setText(el, value) {
+        const next = value == null ? "" : String(value);
+        if (el.textContent !== next) el.textContent = next;
+      }
+
+      function setAttr(el, name, value) {
+        if (value == null) {
+          if (el.hasAttribute(name)) el.removeAttribute(name);
+          return;
+        }
+        const next = String(value);
+        if (el.getAttribute(name) !== next) el.setAttribute(name, next);
+      }
+
+      function setHidden(el, hidden) {
+        const next = Boolean(hidden);
+        if (el.hidden !== next) el.hidden = next;
+      }
+
+      function setClass(el, className, active) {
+        const want = Boolean(active);
+        if (el.classList.contains(className) !== want) el.classList.toggle(className, want);
+      }
+
+      function createSvg(viewBox, shapes, extraClass) {
+        const svg = document.createElementNS(SVG_NS, "svg");
+        svg.setAttribute("viewBox", viewBox);
+        svg.setAttribute("aria-hidden", "true");
+        svg.setAttribute("focusable", "false");
+        svg.setAttribute("class", extraClass || "icon");
+        for (const shape of shapes) {
+          const node = document.createElementNS(SVG_NS, shape.tag);
+          for (const [k, v] of Object.entries(shape.attrs)) {
+            node.setAttribute(k, v);
+          }
+          svg.appendChild(node);
+        }
+        return svg;
+      }
+
+      function createSwatchDot(color) {
+        const safeColor = typeof color === "string" && HEX_COLOR_RE.test(color) ? color : DEFAULT_BADGE.color;
+        return createSvg("0 0 10 10", [{ tag: "circle", attrs: { cx: "5", cy: "5", r: "4", fill: safeColor } }], "swatch-dot");
+      }
+
+      function createIcon(name, extraClass) {
+        const iconCls = extraClass ? `icon ${extraClass}` : "icon";
+        const strokeAttrs = {
+          fill: "none",
+          stroke: "currentColor",
+          "stroke-width": "1.8",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        };
+        switch (name) {
+          case "chevron":
+            return createSvg("0 0 16 16", [
+              { tag: "polyline", attrs: { ...strokeAttrs, points: "6 3.5 10.5 8 6 12.5" } },
+            ], extraClass ? `icon chevron ${extraClass}` : "icon chevron");
+          case "check":
+            return createSvg("0 0 16 16", [
+              { tag: "rect", attrs: { ...strokeAttrs, x: "2", y: "2", width: "12", height: "12", rx: "2.5" } },
+              { tag: "polyline", attrs: { ...strokeAttrs, points: "5 8.2 7.2 10.4 11.2 5.8" } },
+            ], iconCls);
+          case "progress":
+            return createSvg("0 0 16 16", [
+              { tag: "circle", attrs: { ...strokeAttrs, cx: "8", cy: "8", r: "5.5" } },
+              { tag: "circle", attrs: { fill: "currentColor", cx: "8", cy: "8", r: "2.3" } },
+            ], iconCls);
+          case "pending":
+            return createSvg("0 0 16 16", [
+              { tag: "rect", attrs: { ...strokeAttrs, x: "2.2", y: "2.2", width: "11.6", height: "11.6", rx: "2.5" } },
+            ], iconCls);
+          case "alert":
+            return createSvg("0 0 16 16", [
+              { tag: "path", attrs: { ...strokeAttrs, d: "M8 2.2 14 13H2L8 2.2Z" } },
+              { tag: "line", attrs: { ...strokeAttrs, x1: "8", y1: "6", x2: "8", y2: "9.4" } },
+              { tag: "circle", attrs: { fill: "currentColor", cx: "8", cy: "11.4", r: "0.8" } },
+            ], iconCls);
+          case "clock":
+            return createSvg("0 0 16 16", [
+              { tag: "circle", attrs: { ...strokeAttrs, cx: "8", cy: "8", r: "5.8" } },
+              { tag: "polyline", attrs: { ...strokeAttrs, points: "8 4.8 8 8.2 10.6 9.6" } },
+            ], iconCls);
+          case "cross":
+            return createSvg("0 0 16 16", [
+              { tag: "circle", attrs: { ...strokeAttrs, cx: "8", cy: "8", r: "5.8" } },
+              { tag: "line", attrs: { ...strokeAttrs, x1: "5.6", y1: "5.6", x2: "10.4", y2: "10.4" } },
+              { tag: "line", attrs: { ...strokeAttrs, x1: "10.4", y1: "5.6", x2: "5.6", y2: "10.4" } },
+            ], iconCls);
+          case "pause":
+            return createSvg("0 0 16 16", [
+              { tag: "circle", attrs: { ...strokeAttrs, cx: "8", cy: "8", r: "5.8" } },
+              { tag: "line", attrs: { ...strokeAttrs, x1: "6.4", y1: "5.6", x2: "6.4", y2: "10.4" } },
+              { tag: "line", attrs: { ...strokeAttrs, x1: "9.6", y1: "5.6", x2: "9.6", y2: "10.4" } },
+            ], iconCls);
+          case "stop":
+            return createSvg("0 0 16 16", [
+              { tag: "circle", attrs: { ...strokeAttrs, cx: "8", cy: "8", r: "5.8" } },
+              { tag: "rect", attrs: { fill: "currentColor", x: "5.7", y: "5.7", width: "4.6", height: "4.6", rx: "0.8" } },
+            ], iconCls);
+          case "question":
+            return createSvg("0 0 16 16", [
+              { tag: "circle", attrs: { ...strokeAttrs, cx: "8", cy: "8", r: "5.8" } },
+              { tag: "path", attrs: { ...strokeAttrs, d: "M6.5 6.3a1.7 1.7 0 1 1 2.5 1.5c-.7.4-1 .8-1 1.5" } },
+              { tag: "circle", attrs: { fill: "currentColor", cx: "8", cy: "11.4", r: "0.7" } },
+            ], iconCls);
+          case "copy":
+            return createSvg("0 0 16 16", [
+              { tag: "rect", attrs: { ...strokeAttrs, x: "5.2", y: "5.2", width: "8.3", height: "8.3", rx: "1.4" } },
+              { tag: "path", attrs: { ...strokeAttrs, d: "M3.2 10.6H2.8A1.3 1.3 0 0 1 1.5 9.3V2.8A1.3 1.3 0 0 1 2.8 1.5H9.3a1.3 1.3 0 0 1 1.3 1.3v0.4" } },
+            ], iconCls);
+          case "cloud":
+            return createSvg("0 0 16 16", [
+              { tag: "path", attrs: { ...strokeAttrs, d: "M4.4 11.8h7.4a2.4 2.4 0 0 0 .4-4.8A3.6 3.6 0 0 0 5.3 6 2.6 2.6 0 0 0 4.4 11.8Z" } },
+            ], iconCls);
+          case "commit":
+            return createSvg("0 0 16 16", [
+              { tag: "circle", attrs: { ...strokeAttrs, cx: "8", cy: "8", r: "2.8" } },
+              { tag: "line", attrs: { ...strokeAttrs, x1: "1.8", y1: "8", x2: "5.2", y2: "8" } },
+              { tag: "line", attrs: { ...strokeAttrs, x1: "10.8", y1: "8", x2: "14.2", y2: "8" } },
+            ], iconCls);
+          case "offline":
+            return createSvg("0 0 16 16", [
+              { tag: "line", attrs: { ...strokeAttrs, x1: "2.2", y1: "2.2", x2: "13.8", y2: "13.8" } },
+              { tag: "path", attrs: { ...strokeAttrs, d: "M5 10.6a4.3 4.3 0 0 1 4.2-.8" } },
+              { tag: "circle", attrs: { fill: "currentColor", cx: "8", cy: "12.6", r: "1" } },
+              { tag: "path", attrs: { ...strokeAttrs, d: "M2.4 7.4a8 8 0 0 1 3-1.6M9.6 5.6a8 8 0 0 1 4 1.8" } },
+            ], iconCls);
+          default:
+            return createSvg("0 0 16 16", [
+              { tag: "circle", attrs: { fill: "currentColor", cx: "8", cy: "8", r: "3.2" } },
+            ], iconCls);
+        }
+      }
+
+      function setBadgeContent(el, iconName, text, badgeClass) {
+        setAttr(el, "class", badgeClass ? `badge ${badgeClass}` : "badge");
+        if (el.dataset.icon !== (iconName || "")) {
+          el.dataset.icon = iconName || "";
+          while (el.firstChild) el.removeChild(el.firstChild);
+          if (iconName) el.appendChild(createIcon(iconName, "icon-sm"));
+          const span = document.createElement("span");
+          el.appendChild(span);
+          el._textNode = span;
+        }
+        if (!el._textNode) {
+          const span = document.createElement("span");
+          el.appendChild(span);
+          el._textNode = span;
+        }
+        setText(el._textNode, text);
+      }
+
+      function setOrchestratorBadge(el, badge) {
+        const label = nonEmptyString(badge?.label) || DEFAULT_BADGE.label;
+        const color = typeof badge?.color === "string" && HEX_COLOR_RE.test(badge.color)
+          ? badge.color
+          : DEFAULT_BADGE.color;
+        setAttr(el, "class", "badge badge-orchestrator ltr-iso");
+        if (el.dataset.swatchColor !== color) {
+          el.dataset.swatchColor = color;
+          while (el.firstChild) el.removeChild(el.firstChild);
+          el.appendChild(createSwatchDot(color));
+          const span = document.createElement("span");
+          el.appendChild(span);
+          el._textNode = span;
+        }
+        if (!el._textNode) {
+          const span = document.createElement("span");
+          el.appendChild(span);
+          el._textNode = span;
+        }
+        setText(el._textNode, label);
+      }
+
+      function validEpoch(value) {
+        return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+      }
+
+      function nonEmptyString(value) {
+        return typeof value === "string" && value.trim().length > 0 ? value : null;
+      }
+
+      function pickLocalized(arVal, enVal, fallback) {
+        if (app.lang === "ar") {
+          return nonEmptyString(arVal) || nonEmptyString(enVal) || fallback;
+        }
+        return nonEmptyString(enVal) || nonEmptyString(arVal) || fallback;
+      }
+
+      function pad2(n) {
+        return n < 10 ? `0${n}` : String(n);
+      }
+
+      function formatInt(n) {
+        if (typeof n !== "number" || !Number.isFinite(n)) return "—";
+        return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      }
+
+      function formatClockTime(epochMs, nowMs) {
+        const ts = validEpoch(epochMs);
+        if (ts === null) return "—";
+        const d = new Date(ts);
+        if (Number.isNaN(d.getTime())) return "—";
+        const ref = new Date(validEpoch(nowMs) ?? Date.now());
+        const sameDay =
+          d.getFullYear() === ref.getFullYear() &&
+          d.getMonth() === ref.getMonth() &&
+          d.getDate() === ref.getDate();
+        const hhmmss = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+        if (sameDay) return hhmmss;
+        return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      }
+
+      function formatElapsed(startMs, endMs) {
+        const s = validEpoch(startMs);
+        const e = validEpoch(endMs);
+        if (s === null || e === null) return "—";
+        const totalSec = Math.max(0, Math.floor((e - s) / 1000));
+        const days = Math.floor(totalSec / 86400);
+        const hours = Math.floor((totalSec % 86400) / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+        const hms = `${pad2(hours)}:${pad2(mins)}:${pad2(secs)}`;
+        return days > 0 ? `${days}d ${hms}` : hms;
+      }
+
+      function formatRelativeAge(epochMs, nowMs) {
+        const ts = validEpoch(epochMs);
+        if (ts === null) return "—";
+        const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+        const strings = t();
+        if (diffSec < 1) return strings.justNow;
+        if (diffSec < 60) return strings.agoSec(diffSec);
+        const mins = Math.floor(diffSec / 60);
+        const secs = diffSec % 60;
+        if (diffSec < 600) return strings.agoMinSec(mins, secs);
+        if (diffSec < 3600) return strings.agoMin(mins);
+        const hours = Math.floor(diffSec / 3600);
+        const remMins = Math.floor((diffSec % 3600) / 60);
+        if (diffSec < 86400) return strings.agoHrMin(hours, remMins);
+        const days = Math.floor(diffSec / 86400);
+        const remHours = Math.floor((diffSec % 86400) / 3600);
+        return strings.agoDayHr(days, remHours);
+      }
+
+      function formatMemory(memory) {
+        if (!memory || typeof memory !== "object") return "—";
+        const free = typeof memory.freeMb === "number" && Number.isFinite(memory.freeMb) ? memory.freeMb : null;
+        const total = typeof memory.totalMb === "number" && Number.isFinite(memory.totalMb) ? memory.totalMb : null;
+        if (free === null) return "—";
+        const unit = t().mbUnit;
+        if (total !== null && total > 0) return `${formatInt(free)} / ${formatInt(total)} ${unit}`;
+        return `${formatInt(free)} ${unit}`;
+      }
+
+      function normalizeBadge(raw) {
+        if (!raw || typeof raw !== "object") return DEFAULT_BADGE;
+        return {
+          label: nonEmptyString(raw.label) || DEFAULT_BADGE.label,
+          color: typeof raw.color === "string" && HEX_COLOR_RE.test(raw.color) ? raw.color : DEFAULT_BADGE.color,
+        };
+      }
+
+      function fallbackWorkerLabel(status) {
+        if (status === "running") return "running";
+        if (status === "completed" || status === "exited") return "finished";
+        if (status === "timeout") return "timed_out";
+        if (status === "orphan_ended" || status === "aborted") return "ended";
+        if (status === "failed") return "failed";
+        return "unknown";
+      }
+
+      function normalizeWorker(raw, fallbackIndex) {
+        const w = raw && typeof raw === "object" ? raw : {};
+        const workerPid = typeof w.workerPid === "number" && Number.isFinite(w.workerPid) ? w.workerPid : null;
+        const relayPid = typeof w.relayPid === "number" && Number.isFinite(w.relayPid) ? w.relayPid : null;
+        const key = nonEmptyString(w.runId) || (workerPid !== null ? `pid:${workerPid}` : `worker:${fallbackIndex}`);
+        const status = nonEmptyString(w.status) || "running";
+        return {
+          key,
+          runId: nonEmptyString(w.runId),
+          orchestrator: nonEmptyString(w.orchestrator) || "generic",
+          badge: normalizeBadge(w.badge),
+          sessionId: nonEmptyString(w.sessionId),
+          titleEn: typeof w.titleEn === "string" ? w.titleEn : null,
+          titleAr: typeof w.titleAr === "string" ? w.titleAr : null,
+          model: nonEmptyString(w.model),
+          cwd: nonEmptyString(w.cwd),
+          branch: nonEmptyString(w.branch),
+          readOnly: Boolean(w.readOnly),
+          foreignHost: Boolean(w.foreignHost),
+          workerPid,
+          relayPid,
+          startedAt: validEpoch(w.startedAt),
+          lastActivityAt: validEpoch(w.lastActivityAt),
+          finishedAt: validEpoch(w.finishedAt),
+          status,
+          exitCode: typeof w.exitCode === "number" && Number.isFinite(w.exitCode) ? w.exitCode : null,
+          timeoutReason: nonEmptyString(w.timeoutReason),
+          terminateRefused: Boolean(w.terminateRefused),
+          label: nonEmptyString(w.label) || fallbackWorkerLabel(status),
+          overLongRun: typeof w.overLongRun === "boolean" ? w.overLongRun : null,
+          workingSetMb: typeof w.workingSetMb === "number" && Number.isFinite(w.workingSetMb) ? w.workingSetMb : null,
+          endCommand: nonEmptyString(w.endCommand),
+        };
+      }
+
+      function normalizeChecklist(raw) {
+        if (!raw || typeof raw !== "object") return { groups: [], waiting: [] };
+        const rawGroups = Array.isArray(raw.groups) ? raw.groups : [];
+        const groups = rawGroups.map((g, gi) => {
+          const obj = g && typeof g === "object" ? g : {};
+          const rawItems = Array.isArray(obj.items) ? obj.items : [];
+          const items = rawItems.map((item) => {
+            const it = item && typeof item === "object" ? item : {};
+            const state = it.state === "done" || it.state === "in_progress" || it.state === "pending"
+              ? it.state
+              : "pending";
+            const rawDepth = typeof it.depth === "number" && Number.isFinite(it.depth) ? Math.floor(it.depth) : 0;
+            const depth = Math.max(0, Math.min(4, rawDepth));
+            const publish = it.publish === "local" || it.publish === "pushed" ? it.publish : null;
+            return {
+              state,
+              text: typeof it.text === "string" ? it.text : "",
+              depth,
+              commit: nonEmptyString(it.commit),
+              publish,
+            };
+          });
+          return { index: gi, title: typeof obj.title === "string" ? obj.title : "", items };
+        });
+        const rawWaiting = Array.isArray(raw.waiting) ? raw.waiting : [];
+        const waiting = rawWaiting.filter((item) => typeof item === "string" && item.trim().length > 0);
+        return { groups, waiting };
+      }
+
+      function normalizeWarning(raw) {
+        if (typeof raw === "string") {
+          const trimmed = raw.trim();
+          return trimmed ? { ar: trimmed, en: trimmed } : null;
+        }
+        if (raw && typeof raw === "object") {
+          const ar = nonEmptyString(raw.messageAr) || nonEmptyString(raw.textAr);
+          const en = nonEmptyString(raw.messageEn) || nonEmptyString(raw.textEn);
+          const fallback = nonEmptyString(raw.message) || nonEmptyString(raw.text) || nonEmptyString(raw.code);
+          if (!ar && !en && !fallback) return null;
+          return { ar: ar || fallback || en, en: en || fallback || ar };
+        }
+        return null;
+      }
+
+      function normalizeState(raw) {
+        if (!raw || typeof raw !== "object") throw new Error("Invalid state payload");
+        const now = validEpoch(raw.now);
+        const rawConfig = raw.config && typeof raw.config === "object" ? raw.config : {};
+        const config = {
+          language: rawConfig.language === "ar" || rawConfig.language === "en" ? rawConfig.language : "en",
+          longRunMinutes:
+            typeof rawConfig.longRunMinutes === "number" &&
+            Number.isFinite(rawConfig.longRunMinutes) &&
+            rawConfig.longRunMinutes >= 0
+              ? rawConfig.longRunMinutes
+              : DEFAULT_LONG_RUN_MINUTES,
+        };
+        const memory = raw.memory && typeof raw.memory === "object"
+          ? {
+              freeMb: typeof raw.memory.freeMb === "number" && Number.isFinite(raw.memory.freeMb)
+                ? raw.memory.freeMb
+                : null,
+              totalMb: typeof raw.memory.totalMb === "number" && Number.isFinite(raw.memory.totalMb)
+                ? raw.memory.totalMb
+                : null,
+            }
+          : null;
+
+        const seenSlugs = new Map();
+        const rawSessions = Array.isArray(raw.sessions) ? raw.sessions : [];
+        const sessions = rawSessions.map((s, idx) => {
+          const obj = s && typeof s === "object" ? s : {};
+          const baseSlug = nonEmptyString(obj.slug) || `session-${idx + 1}`;
+          const dupCount = seenSlugs.get(baseSlug) || 0;
+          seenSlugs.set(baseSlug, dupCount + 1);
+          const slug = dupCount === 0 ? baseSlug : `${baseSlug}__${dupCount}`;
+          const rawWorkers = Array.isArray(obj.workers) ? obj.workers : [];
+          return {
+            slug,
+            orchestrator: nonEmptyString(obj.orchestrator) || "generic",
+            badge: normalizeBadge(obj.badge),
+            sessionId: nonEmptyString(obj.sessionId),
+            titleEn: typeof obj.titleEn === "string" ? obj.titleEn : null,
+            titleAr: typeof obj.titleAr === "string" ? obj.titleAr : null,
+            summaryEn: typeof obj.summaryEn === "string" ? obj.summaryEn : null,
+            summaryAr: typeof obj.summaryAr === "string" ? obj.summaryAr : null,
+            cwd: nonEmptyString(obj.cwd),
+            branch: nonEmptyString(obj.branch),
+            status: nonEmptyString(obj.status) || "idle",
+            startedAt: validEpoch(obj.startedAt),
+            updatedAt: validEpoch(obj.updatedAt),
+            workers: rawWorkers.map((w, wi) => normalizeWorker(w, wi)),
+            checklist: normalizeChecklist(obj.checklist),
+          };
+        });
+
+        const rawUnassigned = Array.isArray(raw.unassignedWorkers) ? raw.unassignedWorkers : [];
+        const unassignedWorkers = rawUnassigned.map((w, wi) => normalizeWorker(w, wi));
+        const rawWarnings = Array.isArray(raw.warnings) ? raw.warnings : [];
+        const warnings = rawWarnings.map(normalizeWarning).filter(Boolean);
+
+        return { now, config, memory, sessions, unassignedWorkers, warnings };
+      }
+
+      function computeStructuralJson(raw) {
+        if (!raw || typeof raw !== "object") return "";
+        return JSON.stringify({
+          config: raw.config ?? null,
+          memory: raw.memory ?? null,
+          sessions: raw.sessions ?? [],
+          unassignedWorkers: raw.unassignedWorkers ?? [],
+          warnings: raw.warnings ?? [],
+        });
+      }
+
+      function isWorkerActive(worker) {
+        if (worker.finishedAt !== null) return false;
+        if (FINISHED_WORKER_LABELS.has(worker.label)) return false;
+        if (ACTIVE_WORKER_LABELS.has(worker.label)) return true;
+        return worker.status === "running";
+      }
+
+      function isWorkerOverLongRun(worker, nowMs) {
+        if (app.longRunMinutes <= 0) return false;
+        if (worker.overLongRun === true) return true;
+        if (!isWorkerActive(worker) || worker.startedAt === null) return false;
+        return nowMs - worker.startedAt > app.longRunMinutes * 60 * 1000;
+      }
+
+      function workerVisualMeta(label) {
+        switch (label) {
+          case "running":
+            return { tone: "tone-ok", badge: "badge-ok", icon: "progress" };
+          case "quiet":
+            return { tone: "tone-warn", badge: "badge-warn", icon: "pause" };
+          case "orphaned":
+            return { tone: "tone-danger", badge: "badge-danger", icon: "alert" };
+          case "failed":
+            return { tone: "tone-danger", badge: "badge-danger", icon: "cross" };
+          case "timed_out":
+            return { tone: "tone-danger", badge: "badge-danger", icon: "clock" };
+          case "ended":
+            return { tone: "tone-neutral", badge: "", icon: "stop" };
+          case "unknown":
+            return { tone: "tone-warn", badge: "badge-warn", icon: "question" };
+          case "finished":
+            return { tone: "tone-neutral", badge: "", icon: "check" };
+          default:
+            return { tone: "tone-neutral", badge: "", icon: "dot" };
+        }
+      }
+
+      function sessionStatusVisual(status) {
+        switch (status) {
+          case "active":
+            return { badge: "badge-ok", icon: "progress" };
+          case "waiting":
+            return { badge: "badge-warn", icon: "alert" };
+          case "done":
+            return { badge: "", icon: "check" };
+          case "idle":
+          default:
+            return { badge: "", icon: "pause" };
+        }
+      }
+
+      function reconcileKeyedList(container, items, getKey, createNode, patchNode) {
+        if (!container._keyMap) container._keyMap = new Map();
+        const keyMap = container._keyMap;
+        const desiredKeys = [];
+        const seen = new Map();
+        const nextEntries = [];
+
+        for (let i = 0; i < items.length; i += 1) {
+          const baseKey = String(getKey(items[i], i));
+          const dup = seen.get(baseKey) || 0;
+          seen.set(baseKey, dup + 1);
+          const uniqueKey = dup === 0 ? baseKey : `${baseKey}#${dup}`;
+          desiredKeys.push(uniqueKey);
+          nextEntries.push({ key: uniqueKey, item: items[i], index: i });
+        }
+
+        const desiredSet = new Set(desiredKeys);
+        for (const [key, node] of keyMap.entries()) {
+          if (!desiredSet.has(key)) {
+            if (node.parentNode === container) container.removeChild(node);
+            keyMap.delete(key);
+          }
+        }
+
+        for (let i = 0; i < nextEntries.length; i += 1) {
+          const { key, item, index } = nextEntries[i];
+          let node = keyMap.get(key);
+          if (!node) {
+            node = createNode(item, key);
+            keyMap.set(key, node);
+          }
+          patchNode(node, item, index, key);
+          const currentAtPos = container.children[i] || null;
+          if (currentAtPos !== node) container.insertBefore(node, currentAtPos);
+        }
+      }
+
+      function initStaticChrome() {
+        dom.connectionBannerIcon.appendChild(createIcon("offline"));
+        dom.warningsHeadingIcon.appendChild(createIcon("alert"));
+        dom.waitingIcon.appendChild(createIcon("alert"));
+        dom.workersChevron.appendChild(createIcon("chevron"));
+        dom.checklistChevron.appendChild(createIcon("chevron"));
+        dom.unassignedChevron.appendChild(createIcon("chevron"));
+
+        trackDetailsState(dom.workersPanel, "panel::workers");
+        trackDetailsState(dom.checklistPanel, "panel::checklist");
+        trackDetailsState(dom.unassignedPanel, "panel::unassigned");
+
+        dom.langEnBtn.addEventListener("click", () => setLanguage("en", true));
+        dom.langArBtn.addEventListener("click", () => setLanguage("ar", true));
+        dom.retryBtn.addEventListener("click", () => {
+          pollNow();
+        });
+
+        dom.tabsList.addEventListener("keydown", onTabsKeyDown);
+        window.addEventListener("popstate", onPopState);
+      }
+
+      function trackDetailsState(detailsEl, key) {
+        detailsEl.addEventListener("toggle", () => {
+          if (app.suppressToggleTracking) return;
+          app.openSections.set(key, detailsEl.open);
+        });
+      }
+
+      function applyDetailsOpenState(detailsEl, key, defaultOpen) {
+        const want = app.openSections.has(key) ? app.openSections.get(key) : defaultOpen;
+        if (detailsEl.open !== want) {
+          app.suppressToggleTracking = true;
+          detailsEl.open = want;
+          app.suppressToggleTracking = false;
+        }
+      }
+
+      function applyLanguageChrome() {
+        const strings = t();
+        const isRtl = app.lang === "ar";
+        setAttr(document.documentElement, "lang", app.lang);
+        setAttr(document.documentElement, "dir", isRtl ? "rtl" : "ltr");
+        if (document.title !== strings.appTitle) document.title = strings.appTitle;
+
+        setText(dom.brandTitle, strings.appTitle);
+        setAttr(dom.metricsStrip, "aria-label", strings.metricsAria);
+        setAttr(dom.langSwitch, "aria-label", strings.langGroupLabel);
+        setAttr(dom.tabsList, "aria-label", strings.tabsAria);
+        setAttr(dom.langEnBtn, "aria-pressed", app.lang === "en" ? "true" : "false");
+        setAttr(dom.langArBtn, "aria-pressed", app.lang === "ar" ? "true" : "false");
+
+        setText(dom.metricSessionsLabel, strings.sessions);
+        setText(dom.metricWorkersLabel, strings.workers);
+        setText(dom.metricMemoryLabel, strings.freeMemory);
+        setText(dom.metricWarningsLabel, strings.warnings);
+
+        setText(dom.retryBtn, strings.retryNow);
+        setText(dom.warningsHeadingText, strings.warningsTitle);
+        setText(dom.missingSessionLabel, strings.missingSession);
+        setText(dom.sessionElapsedLabel, strings.elapsed);
+        setText(dom.metaStartedLabel, strings.started);
+        setText(dom.metaUpdatedLabel, strings.updated);
+        setText(dom.metaFolderLabel, strings.folder);
+        setText(dom.metaBranchLabel, strings.branch);
+        setText(dom.metaSessionIdLabel, strings.sessionId);
+        setText(dom.metaProgressLabel, strings.progress);
+        setText(dom.waitingTitle, strings.waitingHeading);
+        setText(dom.workersTitle, strings.workersHeading);
+        setText(dom.workersEmpty, strings.workersEmpty);
+        setText(dom.checklistTitle, strings.checklistHeading);
+        setText(dom.checklistEmpty, strings.checklistEmpty);
+        setText(dom.unassignedTitle, strings.unassignedHeading);
+      }
+
+      function setLanguage(nextLang, persist) {
+        if (nextLang !== "en" && nextLang !== "ar") return;
+        if (persist) {
+          app.hasUserLang = true;
+          saveLang(nextLang);
+        }
+        if (app.lang === nextLang) return;
+        app.lang = nextLang;
+        applyLanguageChrome();
+        renderAll();
+      }
+
+      // A session that was already shown and later ended is not a broken deep link.
+      function unseenRequestedSlug() {
+        return app.requestedSlug === app.foundRequestedSlug ? null : app.requestedSlug;
+      }
+
+      function resolveSelectedSession() {
+        const sessions = app.board ? app.board.sessions : [];
+        if (sessions.length === 0) {
+          app.selectedSlug = null;
+          app.missingRequestedSlug = unseenRequestedSlug();
+          return null;
+        }
+        if (app.requestedSlug) {
+          const matched = sessions.find((s) => s.slug === app.requestedSlug);
+          if (matched) {
+            app.selectedSlug = matched.slug;
+            app.foundRequestedSlug = matched.slug;
+            app.missingRequestedSlug = null;
+            return matched;
+          }
+          app.missingRequestedSlug = unseenRequestedSlug();
+          app.selectedSlug = sessions[0].slug;
+          return sessions[0];
+        }
+        app.missingRequestedSlug = null;
+        if (app.selectedSlug) {
+          const existing = sessions.find((s) => s.slug === app.selectedSlug);
+          if (existing) return existing;
+        }
+        app.selectedSlug = sessions[0].slug;
+        return sessions[0];
+      }
+
+      function selectSession(slug, pushHistory) {
+        app.requestedSlug = slug;
+        app.selectedSlug = slug;
+        app.missingRequestedSlug = null;
+        if (pushHistory) {
+          const nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.set("session", slug);
+          const rel = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
+          if (rel !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+            window.history.pushState({ session: slug }, "", rel);
+          }
+        }
+        renderTabs();
+        renderMissingNotice();
+        renderSelectedSession();
+      }
+
+      function onPopState() {
+        app.requestedSlug = readUrlSessionSlug();
+        if (!app.requestedSlug && app.board && app.board.sessions.length > 0) {
+          app.selectedSlug = app.board.sessions[0].slug;
+        }
+        renderTabs();
+        renderMissingNotice();
+        renderSelectedSession();
+      }
+
+      function onTabsKeyDown(event) {
+        const tabs = Array.from(dom.tabsList.querySelectorAll('[role="tab"]'));
+        if (tabs.length === 0) return;
+        const currentIndex = tabs.indexOf(document.activeElement);
+        if (currentIndex === -1) return;
+
+        const isRtl = app.lang === "ar";
+        let nextIndex = -1;
+        if (event.key === "ArrowRight") {
+          nextIndex = isRtl
+            ? (currentIndex - 1 + tabs.length) % tabs.length
+            : (currentIndex + 1) % tabs.length;
+        } else if (event.key === "ArrowLeft") {
+          nextIndex = isRtl
+            ? (currentIndex + 1) % tabs.length
+            : (currentIndex - 1 + tabs.length) % tabs.length;
+        } else if (event.key === "Home") {
+          nextIndex = 0;
+        } else if (event.key === "End") {
+          nextIndex = tabs.length - 1;
+        } else {
+          return;
+        }
+
+        event.preventDefault();
+        tabs[nextIndex].focus();
+      }
+
+      function renderConnectionState() {
+        const strings = t();
+        if (!app.hasLoaded && !app.connectionLost) {
+          setBadgeContent(dom.connPill, "clock", strings.connecting, "");
+          setHidden(dom.connectionBanner, true);
+          return;
+        }
+        if (app.connectionLost) {
+          setBadgeContent(dom.connPill, "offline", strings.connectionLost, "badge-danger");
+          setText(dom.connectionBannerTitle, strings.connectionLost);
+          updateConnectionBannerDetail();
+          setHidden(dom.connectionBanner, false);
+          return;
+        }
+        setBadgeContent(dom.connPill, "progress", strings.live, "badge-ok");
+        setHidden(dom.connectionBanner, true);
+      }
+
+      function updateConnectionBannerDetail() {
+        if (!app.connectionLost) return;
+        const strings = t();
+        const base = app.hasLoaded ? strings.connectionLostCached : strings.connectionLostEmpty;
+        if (app.lastSyncAt !== null) {
+          const ago = formatRelativeAge(app.lastSyncAt, Date.now());
+          setText(dom.connectionBannerDetail, `${base} (${strings.lastSync}: ${ago})`);
+        } else {
+          setText(dom.connectionBannerDetail, base);
+        }
+      }
+
+      function renderMetrics() {
+        if (!app.board) return;
+        const sessions = app.board.sessions;
+        const activeSessions = sessions.filter((s) => s.status === "active" || s.status === "waiting").length;
+        const allWorkers = [
+          ...sessions.flatMap((s) => s.workers),
+          ...app.board.unassignedWorkers,
+        ];
+        const activeWorkers = allWorkers.filter(isWorkerActive).length;
+
+        setText(
+          dom.metricSessionsValue,
+          sessions.length > 0 ? `${activeSessions} / ${sessions.length}` : "0"
+        );
+        setText(
+          dom.metricWorkersValue,
+          allWorkers.length > 0 ? `${activeWorkers} / ${allWorkers.length}` : "0"
+        );
+
+        setText(dom.metricMemoryValue, formatMemory(app.board.memory));
+        const lowMemory =
+          app.board.memory !== null &&
+          app.board.memory.freeMb !== null &&
+          app.board.memory.freeMb < LOW_MEMORY_MB;
+        setClass(dom.metricMemory, "is-warn", lowMemory);
+
+        const warnCount = app.board.warnings.length;
+        setText(dom.metricWarningsValue, String(warnCount));
+        setClass(dom.metricWarnings, "is-warn", warnCount > 0);
+      }
+
+      function createBidiListItem() {
+        const li = document.createElement("li");
+        const bdi = document.createElement("bdi");
+        bdi.setAttribute("dir", "auto");
+        li.appendChild(bdi);
+        li._bdi = bdi;
+        return li;
+      }
+
+      function renderWarnings() {
+        const warnings = app.board ? app.board.warnings : [];
+        setHidden(dom.warningsPanel, warnings.length === 0);
+        if (warnings.length === 0) return;
+        reconcileKeyedList(
+          dom.warningsList,
+          warnings,
+          (w) => `${w.en}::${w.ar}`,
+          createBidiListItem,
+          (li, w) => {
+            setText(li._bdi, pickLocalized(w.ar, w.en, ""));
+          }
+        );
+      }
+
+      function renderMissingNotice() {
+        const show = Boolean(app.hasLoaded && app.missingRequestedSlug);
+        setHidden(dom.missingSessionNotice, !show);
+        if (show) setText(dom.missingSessionSlug, app.missingRequestedSlug);
+      }
+
+      function renderTabs() {
+        const sessions = app.board ? app.board.sessions : [];
+        const selected = resolveSelectedSession();
+        setHidden(dom.tabsBar, sessions.length === 0);
+        if (sessions.length === 0) return;
+
+        reconcileKeyedList(
+          dom.tabsList,
+          sessions,
+          (s) => s.slug,
+          () => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "session-tab";
+            btn.setAttribute("role", "tab");
+
+            const badgeEl = document.createElement("span");
+            badgeEl.className = "badge badge-orchestrator";
+            const titleEl = document.createElement("span");
+            titleEl.className = "tab-title";
+            titleEl.setAttribute("dir", "auto");
+            const countEl = document.createElement("span");
+            countEl.className = "tab-count tabular";
+            const waitEl = document.createElement("span");
+            waitEl.className = "tab-waiting-flag";
+
+            btn.appendChild(badgeEl);
+            btn.appendChild(titleEl);
+            btn.appendChild(countEl);
+            btn.appendChild(waitEl);
+            btn._parts = { badgeEl, titleEl, countEl, waitEl };
+            btn.addEventListener("click", () => {
+              selectSession(btn.dataset.slug, true);
+            });
+            return btn;
+          },
+          (btn, session) => {
+            const strings = t();
+            const isSelected = Boolean(selected && selected.slug === session.slug);
+            btn.dataset.slug = session.slug;
+            setAttr(btn, "aria-selected", isSelected ? "true" : "false");
+            setAttr(btn, "tabindex", isSelected ? "0" : "-1");
+
+            setOrchestratorBadge(btn._parts.badgeEl, session.badge);
+
+            const title = pickLocalized(session.titleAr, session.titleEn, session.slug || strings.untitledSession);
+            setText(btn._parts.titleEl, title);
+            setAttr(btn, "title", title);
+
+            const runningCount = session.workers.filter(isWorkerActive).length;
+            setHidden(btn._parts.countEl, runningCount === 0);
+            if (runningCount > 0) setText(btn._parts.countEl, String(runningCount));
+
+            const needsUser = session.status === "waiting" || session.checklist.waiting.length > 0;
+            setHidden(btn._parts.waitEl, !needsUser);
+            if (needsUser) setText(btn._parts.waitEl, strings.waitingTabFlag);
+          }
+        );
+      }
+
+      function createWorkerCard() {
+        const card = document.createElement("article");
+        card.className = "worker-card";
+
+        const top = document.createElement("div");
+        top.className = "worker-top";
+        const titleEl = document.createElement("h3");
+        titleEl.className = "worker-title";
+        titleEl.setAttribute("dir", "auto");
+
+        const badgesEl = document.createElement("div");
+        badgesEl.className = "worker-badges";
+        const labelBadge = document.createElement("span");
+        const overLongBadge = document.createElement("span");
+        const readOnlyBadge = document.createElement("span");
+        const foreignHostBadge = document.createElement("span");
+        const refusedBadge = document.createElement("span");
+        badgesEl.appendChild(labelBadge);
+        badgesEl.appendChild(overLongBadge);
+        badgesEl.appendChild(readOnlyBadge);
+        badgesEl.appendChild(foreignHostBadge);
+        badgesEl.appendChild(refusedBadge);
+
+        top.appendChild(titleEl);
+        top.appendChild(badgesEl);
+
+        const meta = document.createElement("div");
+        meta.className = "worker-meta";
+
+        function makeField(isMonoLtr, spanFull) {
+          const wrap = document.createElement("div");
+          wrap.className = spanFull ? "worker-field span-full" : "worker-field";
+          const lbl = document.createElement("span");
+          lbl.className = "worker-field-label";
+          const val = document.createElement("span");
+          val.className = isMonoLtr ? "worker-field-value mono ltr-iso" : "worker-field-value";
+          wrap.appendChild(lbl);
+          wrap.appendChild(val);
+          meta.appendChild(wrap);
+          return { wrap, lbl, val };
+        }
+
+        const modelField = makeField(true, false);
+        const branchField = makeField(true, false);
+        const pidField = makeField(true, false);
+        const startField = makeField(true, false);
+        const elapsedField = makeField(true, false);
+        const activityField = makeField(false, false);
+        const memoryField = makeField(true, false);
+        const folderField = makeField(true, true);
+
+        const commandBox = document.createElement("div");
+        commandBox.className = "worker-command-box";
+        commandBox.hidden = true;
+        const commandLabel = document.createElement("span");
+        commandLabel.className = "worker-field-label";
+        const commandRow = document.createElement("div");
+        commandRow.className = "worker-command-row";
+        const commandCode = document.createElement("code");
+        commandCode.className = "command-code mono ltr-iso";
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "copy-btn";
+        copyBtn.appendChild(createIcon("copy", "icon-sm"));
+        const copyBtnText = document.createElement("span");
+        copyBtn.appendChild(copyBtnText);
+        commandRow.appendChild(commandCode);
+        commandRow.appendChild(copyBtn);
+        commandBox.appendChild(commandLabel);
+        commandBox.appendChild(commandRow);
+
+        copyBtn.addEventListener("click", () => {
+          copyEndCommand(card._endCommand || "", copyBtn, copyBtnText);
+        });
+
+        card.appendChild(top);
+        card.appendChild(meta);
+        card.appendChild(commandBox);
+
+        card._parts = {
+          titleEl,
+          labelBadge,
+          overLongBadge,
+          readOnlyBadge,
+          foreignHostBadge,
+          refusedBadge,
+          modelField,
+          branchField,
+          pidField,
+          startField,
+          elapsedField,
+          activityField,
+          memoryField,
+          folderField,
+          commandBox,
+          commandLabel,
+          commandCode,
+          copyBtn,
+          copyBtnText,
+        };
+        return card;
+      }
+
+      async function copyEndCommand(cmd, btn, btnText) {
+        if (!cmd) return;
+        const strings = t();
+        let ok = false;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          try {
+            await navigator.clipboard.writeText(cmd);
+            ok = true;
+          } catch {
+            ok = false;
+          }
+        }
+        if (!ok) {
+          const area = document.createElement("textarea");
+          area.value = cmd;
+          area.setAttribute("readonly", "");
+          area.className = "sr-only";
+          document.body.appendChild(area);
+          area.select();
+          try {
+            ok = document.execCommand("copy");
+          } catch {
+            ok = false;
+          }
+          document.body.removeChild(area);
+        }
+
+        if (btn._resetTimer) clearTimeout(btn._resetTimer);
+        setText(btnText, ok ? strings.copied : strings.copyFailed);
+        setClass(btn, "is-copied", ok);
+        if (ok) setText(dom.srAnnouncer, strings.copiedAnnouncement);
+        btn._resetTimer = setTimeout(() => {
+          setText(btnText, t().copy);
+          setClass(btn, "is-copied", false);
+          btn._resetTimer = null;
+        }, 2000);
+      }
+
+      function formatWorkerLabelText(worker) {
+        const strings = t();
+        const base = strings.workerLabel[worker.label] || worker.label;
+        if (worker.label === "timed_out" && worker.timeoutReason) {
+          const reason =
+            worker.timeoutReason === "stall"
+              ? strings.timeoutStall
+              : worker.timeoutReason === "limit"
+                ? strings.timeoutLimit
+                : worker.timeoutReason;
+          return `${base} (${reason})`;
+        }
+        if (worker.label === "failed" && worker.exitCode !== null) {
+          return `${base} (${strings.exitCode} ${worker.exitCode})`;
+        }
+        return base;
+      }
+
+      function patchWorkerCard(card, worker) {
+        const strings = t();
+        const nowMs = getCurrentNow();
+        const visual = workerVisualMeta(worker.label);
+        const parts = card._parts;
+
+        setAttr(card, "class", `worker-card ${visual.tone}`);
+        card.dataset.workerKey = worker.key;
+        card.dataset.workerLabel = worker.label;
+
+        const title = pickLocalized(worker.titleAr, worker.titleEn, worker.runId || strings.untitledWorker);
+        setText(parts.titleEl, title);
+        setBadgeContent(parts.labelBadge, visual.icon, formatWorkerLabelText(worker), visual.badge);
+
+        const overLong = isWorkerOverLongRun(worker, nowMs);
+        setHidden(parts.overLongBadge, !overLong);
+        if (overLong) {
+          setBadgeContent(parts.overLongBadge, "clock", strings.overLongRun(app.longRunMinutes), "badge-warn");
+        }
+
+        setHidden(parts.readOnlyBadge, !worker.readOnly);
+        if (worker.readOnly) setBadgeContent(parts.readOnlyBadge, "", strings.readOnly, "");
+
+        setHidden(parts.foreignHostBadge, !worker.foreignHost);
+        if (worker.foreignHost) setBadgeContent(parts.foreignHostBadge, "", strings.foreignHost, "");
+
+        setHidden(parts.refusedBadge, !worker.terminateRefused);
+        if (worker.terminateRefused) {
+          setBadgeContent(parts.refusedBadge, "alert", strings.terminateRefused, "badge-danger");
+        }
+
+        setText(parts.modelField.lbl, strings.fieldModel);
+        setText(parts.modelField.val, worker.model || "—");
+
+        setText(parts.branchField.lbl, strings.fieldBranch);
+        setText(parts.branchField.val, worker.branch || "—");
+
+        setText(parts.pidField.lbl, strings.fieldPid);
+        setText(parts.pidField.val, worker.workerPid !== null ? String(worker.workerPid) : "—");
+
+        setText(parts.startField.lbl, strings.fieldStart);
+        setText(parts.startField.val, formatClockTime(worker.startedAt, nowMs));
+
+        setText(parts.elapsedField.lbl, strings.fieldElapsed);
+        const endTs = isWorkerActive(worker) ? nowMs : worker.finishedAt;
+        setText(parts.elapsedField.val, formatElapsed(worker.startedAt, endTs));
+
+        setText(parts.activityField.lbl, strings.fieldLastActivity);
+        setText(parts.activityField.val, formatRelativeAge(worker.lastActivityAt, nowMs));
+        setAttr(
+          parts.activityField.val,
+          "title",
+          worker.lastActivityAt !== null ? formatClockTime(worker.lastActivityAt, nowMs) : null
+        );
+
+        setHidden(parts.memoryField.wrap, worker.workingSetMb === null);
+        if (worker.workingSetMb !== null) {
+          setText(parts.memoryField.lbl, strings.fieldMemory);
+          setText(parts.memoryField.val, `${formatInt(worker.workingSetMb)} ${strings.mbUnit}`);
+        }
+
+        setText(parts.folderField.lbl, strings.fieldFolder);
+        setText(parts.folderField.val, worker.cwd || "—");
+        setAttr(parts.folderField.val, "title", worker.cwd || null);
+
+        const showEndCommand = worker.label === "orphaned" && Boolean(worker.endCommand);
+        setHidden(parts.commandBox, !showEndCommand);
+        card._endCommand = showEndCommand ? worker.endCommand : "";
+        if (showEndCommand) {
+          setText(parts.commandLabel, strings.fieldEndCommand);
+          setText(parts.commandCode, worker.endCommand);
+          if (!parts.copyBtn._resetTimer) setText(parts.copyBtnText, strings.copy);
+        }
+
+        app.renderedWorkers.set(card, worker);
+      }
+
+      function renderSummaryBadges(container, specs) {
+        reconcileKeyedList(
+          container,
+          specs,
+          (spec) => spec.key,
+          () => document.createElement("span"),
+          (el, spec) => {
+            setBadgeContent(el, spec.icon, spec.text, spec.cls);
+          }
+        );
+      }
+
+      function buildWorkerSummarySpecs(workers, nowMs) {
+        const strings = t();
+        const specs = [{ key: "total", icon: "", text: String(workers.length), cls: "" }];
+        const running = workers.filter((w) => w.label === "running" || w.label === "quiet").length;
+        if (running > 0) {
+          specs.push({ key: "running", icon: "progress", text: `${running} ${strings.runningUnit}`, cls: "badge-ok" });
+        }
+        const orphaned = workers.filter((w) => w.label === "orphaned").length;
+        if (orphaned > 0) {
+          specs.push({ key: "orphaned", icon: "alert", text: `${orphaned} ${strings.orphanedUnit}`, cls: "badge-danger" });
+        }
+        const overLong = workers.filter((w) => isWorkerOverLongRun(w, nowMs)).length;
+        if (overLong > 0) {
+          specs.push({
+            key: "overLong",
+            icon: "clock",
+            text: `${overLong} ${strings.overLongRun(app.longRunMinutes)}`,
+            cls: "badge-warn",
+          });
+        }
+        return specs;
+      }
+
+      function renderSessionHeader(session) {
+        const strings = t();
+        const nowMs = getCurrentNow();
+        const title = pickLocalized(session.titleAr, session.titleEn, session.slug || strings.untitledSession);
+        setText(dom.sessionTitle, title);
+
+        setOrchestratorBadge(dom.sessionOrchestratorBadge, session.badge);
+
+        const statusVisual = sessionStatusVisual(session.status);
+        const statusText = strings.sessionStatus[session.status] || session.status;
+        setBadgeContent(dom.sessionStatusBadge, statusVisual.icon, statusText, statusVisual.badge);
+
+        const summary = pickLocalized(session.summaryAr, session.summaryEn, "");
+        setHidden(dom.sessionSummary, !summary);
+        if (summary) setText(dom.sessionSummary, summary);
+
+        const endTs = session.status === "done" && session.updatedAt !== null ? session.updatedAt : nowMs;
+        setText(dom.sessionElapsedValue, formatElapsed(session.startedAt, endTs));
+        setText(dom.metaStartedValue, formatClockTime(session.startedAt, nowMs));
+        setText(dom.metaUpdatedValue, formatRelativeAge(session.updatedAt, nowMs));
+        setAttr(
+          dom.metaUpdatedValue,
+          "title",
+          session.updatedAt !== null ? formatClockTime(session.updatedAt, nowMs) : null
+        );
+
+        setHidden(dom.metaFolderItem, !session.cwd);
+        if (session.cwd) {
+          setText(dom.metaFolderValue, session.cwd);
+          setAttr(dom.metaFolderValue, "title", session.cwd);
+        }
+
+        setHidden(dom.metaBranchItem, !session.branch);
+        if (session.branch) setText(dom.metaBranchValue, session.branch);
+
+        setHidden(dom.metaSessionIdItem, !session.sessionId);
+        if (session.sessionId) setText(dom.metaSessionIdValue, session.sessionId);
+
+        const allItems = session.checklist.groups.flatMap((g) => g.items);
+        const doneCount = allItems.filter((it) => it.state === "done").length;
+        setHidden(dom.metaProgressWrap, allItems.length === 0);
+        if (allItems.length > 0) {
+          dom.metaProgressBar.value = Math.round((doneCount / allItems.length) * 100);
+          setText(dom.metaProgressValue, `${doneCount} / ${allItems.length}`);
+        }
+      }
+
+      function renderWaitingBox(session) {
+        const strings = t();
+        const items = session.checklist.waiting;
+        const show = items.length > 0 || session.status === "waiting";
+        setHidden(dom.waitingBox, !show);
+        if (!show) return;
+
+        setHidden(dom.waitingCountBadge, items.length === 0);
+        if (items.length > 0) setText(dom.waitingCountBadge, String(items.length));
+
+        const displayItems = items.length > 0 ? items : [strings.waitingFallback];
+        reconcileKeyedList(
+          dom.waitingList,
+          displayItems,
+          (text) => text,
+          createBidiListItem,
+          (li, text) => {
+            setText(li._bdi, text);
+          }
+        );
+      }
+
+      function renderSessionWorkers(session) {
+        const nowMs = getCurrentNow();
+        applyDetailsOpenState(dom.workersPanel, "panel::workers", true);
+        renderSummaryBadges(dom.workersSummaryBadges, buildWorkerSummarySpecs(session.workers, nowMs));
+        setHidden(dom.workersEmpty, session.workers.length > 0);
+        setHidden(dom.workersGrid, session.workers.length === 0);
+        reconcileKeyedList(dom.workersGrid, session.workers, (w) => w.key, createWorkerCard, patchWorkerCard);
+      }
+
+      function createChecklistGroupNode(_group, groupKey) {
+        const details = document.createElement("details");
+        details.className = "checklist-group";
+        details.open = true;
+
+        const summary = document.createElement("summary");
+        const start = document.createElement("span");
+        start.className = "group-title-wrap";
+        start.appendChild(createIcon("chevron", "icon-sm"));
+        const titleEl = document.createElement("span");
+        titleEl.className = "group-title";
+        titleEl.setAttribute("dir", "auto");
+        start.appendChild(titleEl);
+
+        const counts = document.createElement("span");
+        counts.className = "group-counts";
+        const inProgBadge = document.createElement("span");
+        const fracBadge = document.createElement("span");
+        counts.appendChild(inProgBadge);
+        counts.appendChild(fracBadge);
+
+        summary.appendChild(start);
+        summary.appendChild(counts);
+
+        const ul = document.createElement("ul");
+        ul.className = "checklist-items";
+
+        details.appendChild(summary);
+        details.appendChild(ul);
+        details._parts = { titleEl, inProgBadge, fracBadge, ul };
+        details._sectionKey = groupKey;
+        details.addEventListener("toggle", () => {
+          if (app.suppressToggleTracking) return;
+          app.openSections.set(details._sectionKey, details.open);
+        });
+        return details;
+      }
+
+      function createChecklistItemNode() {
+        const li = document.createElement("li");
+        li.className = "checklist-item";
+
+        const stateWrap = document.createElement("span");
+        stateWrap.className = "checklist-state-icon";
+        const srState = document.createElement("span");
+        srState.className = "sr-only";
+
+        const content = document.createElement("div");
+        content.className = "checklist-content";
+        const textEl = document.createElement("span");
+        textEl.className = "checklist-text";
+        textEl.setAttribute("dir", "auto");
+
+        const tags = document.createElement("span");
+        tags.className = "checklist-tags";
+        const stateTag = document.createElement("span");
+        const commitEl = document.createElement("code");
+        commitEl.className = "hash-chip mono ltr-iso";
+        const publishEl = document.createElement("span");
+
+        tags.appendChild(stateTag);
+        tags.appendChild(commitEl);
+        tags.appendChild(publishEl);
+
+        content.appendChild(textEl);
+        content.appendChild(tags);
+
+        li.appendChild(stateWrap);
+        li.appendChild(srState);
+        li.appendChild(content);
+
+        li._parts = { stateWrap, srState, textEl, tags, stateTag, commitEl, publishEl };
+        return li;
+      }
+
+      function patchChecklistItemNode(li, item) {
+        const strings = t();
+        const parts = li._parts;
+        const stateClass =
+          item.state === "done"
+            ? "state-done"
+            : item.state === "in_progress"
+              ? "state-in-progress"
+              : "state-pending";
+        setAttr(li, "class", `checklist-item depth-${item.depth} ${stateClass}`);
+
+        const iconName =
+          item.state === "done" ? "check" : item.state === "in_progress" ? "progress" : "pending";
+        if (parts.stateWrap.dataset.icon !== iconName) {
+          parts.stateWrap.dataset.icon = iconName;
+          while (parts.stateWrap.firstChild) parts.stateWrap.removeChild(parts.stateWrap.firstChild);
+          parts.stateWrap.appendChild(createIcon(iconName));
+        }
+
+        const stateLabel = strings.checklistState[item.state] || item.state;
+        setText(parts.srState, stateLabel);
+        setText(parts.textEl, item.text);
+
+        const showStateTag = item.state === "in_progress";
+        setHidden(parts.stateTag, !showStateTag);
+        if (showStateTag) setBadgeContent(parts.stateTag, "", stateLabel, "badge-accent");
+
+        setHidden(parts.commitEl, !item.commit);
+        if (item.commit) setText(parts.commitEl, item.commit);
+
+        const hasPublish = item.publish === "local" || item.publish === "pushed";
+        setHidden(parts.publishEl, !hasPublish);
+        if (item.publish === "local") {
+          setBadgeContent(parts.publishEl, "commit", strings.publishLocal, "badge-warn");
+        } else if (item.publish === "pushed") {
+          setBadgeContent(parts.publishEl, "cloud", strings.publishPushed, "badge-ok");
+        }
+
+        const hasTags = showStateTag || Boolean(item.commit) || hasPublish;
+        setHidden(parts.tags, !hasTags);
+      }
+
+      function renderChecklist(session) {
+        const strings = t();
+        applyDetailsOpenState(dom.checklistPanel, "panel::checklist", true);
+
+        const groups = session.checklist.groups;
+        const allItems = groups.flatMap((g) => g.items);
+        const doneCount = allItems.filter((it) => it.state === "done").length;
+        const inProgCount = allItems.filter((it) => it.state === "in_progress").length;
+
+        const summarySpecs = [
+          {
+            key: "done",
+            icon: "check",
+            text: strings.doneOfTotal(doneCount, allItems.length),
+            cls: doneCount > 0 && doneCount === allItems.length ? "badge-ok" : "",
+          },
+        ];
+        if (inProgCount > 0) {
+          summarySpecs.push({
+            key: "inprog",
+            icon: "progress",
+            text: `${inProgCount} ${strings.inProgressUnit}`,
+            cls: "badge-accent",
+          });
+        }
+        renderSummaryBadges(dom.checklistSummaryBadges, summarySpecs);
+
+        const isEmpty = groups.length === 0 || allItems.length === 0;
+        setHidden(dom.checklistEmpty, !isEmpty);
+        setHidden(dom.checklistGroups, isEmpty);
+
+        reconcileKeyedList(
+          dom.checklistGroups,
+          groups.filter((g) => g.items.length > 0),
+          (g) => `${session.slug}::group::${g.title || g.index}`,
+          createChecklistGroupNode,
+          (details, group, _idx, groupKey) => {
+            details._sectionKey = groupKey;
+            applyDetailsOpenState(details, groupKey, true);
+
+            const parts = details._parts;
+            setText(parts.titleEl, group.title || strings.untitledGroup);
+
+            const gDone = group.items.filter((it) => it.state === "done").length;
+            const gInProg = group.items.filter((it) => it.state === "in_progress").length;
+
+            setHidden(parts.inProgBadge, gInProg === 0);
+            if (gInProg > 0) {
+              setBadgeContent(parts.inProgBadge, "progress", `${gInProg} ${strings.inProgressUnit}`, "badge-accent");
+            }
+            setBadgeContent(
+              parts.fracBadge,
+              "",
+              `${gDone} / ${group.items.length}`,
+              gDone === group.items.length ? "badge-ok ltr-iso tabular" : "ltr-iso tabular"
+            );
+
+            reconcileKeyedList(
+              parts.ul,
+              group.items,
+              (item) => `${item.depth}::${item.text}`,
+              createChecklistItemNode,
+              patchChecklistItemNode
+            );
+          }
+        );
+      }
+
+      function renderUnassignedWorkers() {
+        const list = app.board ? app.board.unassignedWorkers : [];
+        const show = list.length > 0;
+        setHidden(dom.unassignedPanel, !show);
+        if (!show) {
+          reconcileKeyedList(dom.unassignedGrid, [], (w) => w.key, createWorkerCard, patchWorkerCard);
+          return;
+        }
+        applyDetailsOpenState(dom.unassignedPanel, "panel::unassigned", true);
+        renderSummaryBadges(dom.unassignedSummaryBadges, buildWorkerSummarySpecs(list, getCurrentNow()));
+        reconcileKeyedList(dom.unassignedGrid, list, (w) => w.key, createWorkerCard, patchWorkerCard);
+      }
+
+      function renderSelectedSession() {
+        const strings = t();
+        app.renderedWorkers.clear();
+
+        if (!app.hasLoaded) {
+          app.currentSessionRef = null;
+          setHidden(dom.sessionView, true);
+          setHidden(dom.emptyState, false);
+          setText(dom.emptyTitle, app.connectionLost ? strings.connectionLost : strings.loadingTitle);
+          setText(dom.emptyDetail, app.connectionLost ? strings.connectionLostEmpty : strings.loadingDetail);
+          renderUnassignedWorkers();
+          return;
+        }
+
+        const session = resolveSelectedSession();
+        app.currentSessionRef = session;
+
+        if (!session) {
+          setHidden(dom.sessionView, true);
+          const hasUnassigned = app.board && app.board.unassignedWorkers.length > 0;
+          setHidden(dom.emptyState, hasUnassigned);
+          if (!hasUnassigned) {
+            setText(dom.emptyTitle, strings.emptyTitle);
+            setText(dom.emptyDetail, strings.emptyDetail);
+          }
+          renderUnassignedWorkers();
+          return;
+        }
+
+        setHidden(dom.emptyState, true);
+        setHidden(dom.sessionView, false);
+        renderSessionHeader(session);
+        renderWaitingBox(session);
+        renderSessionWorkers(session);
+        renderChecklist(session);
+        renderUnassignedWorkers();
+      }
+
+      function renderAll() {
+        renderConnectionState();
+        renderMetrics();
+        renderWarnings();
+        renderTabs();
+        renderMissingNotice();
+        renderSelectedSession();
+      }
+
+      function tickTimers() {
+        const nowMs = getCurrentNow();
+
+        if (app.connectionLost) updateConnectionBannerDetail();
+
+        const session = app.currentSessionRef;
+        if (session && !dom.sessionView.hidden) {
+          if (session.status !== "done" && session.startedAt !== null) {
+            setText(dom.sessionElapsedValue, formatElapsed(session.startedAt, nowMs));
+          }
+          if (session.updatedAt !== null) {
+            setText(dom.metaUpdatedValue, formatRelativeAge(session.updatedAt, nowMs));
+          }
+        }
+
+        for (const [card, worker] of app.renderedWorkers.entries()) {
+          if (!card.isConnected) continue;
+          const parts = card._parts;
+          if (isWorkerActive(worker) && worker.startedAt !== null) {
+            setText(parts.elapsedField.val, formatElapsed(worker.startedAt, nowMs));
+            const overLong = isWorkerOverLongRun(worker, nowMs);
+            if (overLong && parts.overLongBadge.hidden) {
+              setHidden(parts.overLongBadge, false);
+              setBadgeContent(parts.overLongBadge, "clock", t().overLongRun(app.longRunMinutes), "badge-warn");
+            }
+          }
+          if (worker.lastActivityAt !== null) {
+            setText(parts.activityField.val, formatRelativeAge(worker.lastActivityAt, nowMs));
+          }
+        }
+      }
+
+      async function pollNow() {
+        if (app.inFlight) return;
+        app.inFlight = true;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+
+        try {
+          const response = await fetch("/api/state", {
+            method: "GET",
+            cache: "no-store",
+            headers: { Accept: "application/json" },
+            signal: controller.signal,
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const raw = await response.json();
+          const normalized = normalizeState(raw);
+          const structuralJson = computeStructuralJson(raw);
+
+          if (normalized.now !== null) {
+            app.clockOffsetMs = normalized.now - Date.now();
+          }
+          app.lastSyncAt = Date.now();
+          app.longRunMinutes = normalized.config.longRunMinutes;
+
+          // Apply config.board.language on first load until the user picks a language.
+          if (!app.hasUserLang && normalized.config.language !== app.lang) {
+            app.lang = normalized.config.language;
+            applyLanguageChrome();
+          }
+
+          const wasLost = app.connectionLost;
+          const wasUnloaded = !app.hasLoaded;
+          app.connectionLost = false;
+          app.hasLoaded = true;
+
+          if (!wasUnloaded && !wasLost && structuralJson === app.lastStructuralJson) {
+            return;
+          }
+
+          app.board = normalized;
+          app.lastStructuralJson = structuralJson;
+          renderAll();
+          if (wasUnloaded) restartTickTimer();
+        } catch {
+          const wasLost = app.connectionLost;
+          app.connectionLost = true;
+          if (!wasLost || !app.hasLoaded) {
+            renderConnectionState();
+            if (!app.hasLoaded) renderSelectedSession();
+          }
+        } finally {
+          clearTimeout(timeoutId);
+          app.inFlight = false;
+        }
+      }
+
+      function restartTickTimer() {
+        if (app.tickTimerId !== null) clearInterval(app.tickTimerId);
+        app.tickTimerId = setInterval(tickTimers, TICK_INTERVAL_MS);
+      }
+
+      initStaticChrome();
+      applyLanguageChrome();
+      renderConnectionState();
+      renderSelectedSession();
+      pollNow();
+      setInterval(pollNow, POLL_INTERVAL_MS);
+      restartTickTimer();
+    })();
+  </script>
+</body>
+</html>
