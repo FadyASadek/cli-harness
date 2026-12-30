@@ -354,4 +354,54 @@ describe("install.ps1 Windows wrapper validation and argument forwarding", () =>
     assert.equal(noNodeProc.status, 1, noNodeProc.stderr);
     assert.match(noNodeProc.stderr, /Node\.js >= 22 is required/);
   });
+
+  function runPs1WithNodeCmd(ws, nodeCmdContent, extraArgs) {
+    const psWrapperDir = path.join(ws.root, "ps-cmd-wrapper");
+    const shimDir = path.join(ws.root, "shim-bin");
+    fs.mkdirSync(psWrapperDir, { recursive: true });
+    fs.mkdirSync(shimDir, { recursive: true });
+
+    const copiedPs1 = path.join(psWrapperDir, "install.ps1");
+    fs.copyFileSync(INSTALL_PS1, copiedPs1);
+    fs.writeFileSync(
+      path.join(psWrapperDir, "install.mjs"),
+      "process.stdout.write(JSON.stringify(process.argv.slice(2)));\n",
+      "utf8",
+    );
+    fs.writeFileSync(path.join(shimDir, "node.cmd"), nodeCmdContent, "utf8");
+
+    return spawnSync("powershell.exe", ["-NoProfile", "-File", copiedPs1, ...extraArgs], {
+      env: { ...process.env, PATH: `${shimDir};${process.env.PATH}` },
+      encoding: "utf8",
+      windowsHide: true,
+    });
+  }
+
+  it("forwards metacharacter arguments like a&b.md unchanged through a node.cmd launcher", (t) => {
+    if (process.platform !== "win32") {
+      t.skip("PowerShell 5.1 .cmd launcher test runs on Windows");
+      return;
+    }
+
+    const ws = makeWorkspace();
+    const proc = runPs1WithNodeCmd(ws, `@"${process.execPath}" %*\r\n`, ["--generic-file", "a&b.md"]);
+    assert.equal(proc.status, 0, proc.stderr);
+    assert.deepEqual(JSON.parse(proc.stdout), ["--generic-file", "a&b.md"]);
+  });
+
+  it("passes the version check when a node.cmd launcher writes a warning to stderr", (t) => {
+    if (process.platform !== "win32") {
+      t.skip("PowerShell 5.1 .cmd launcher test runs on Windows");
+      return;
+    }
+
+    const ws = makeWorkspace();
+    const proc = runPs1WithNodeCmd(
+      ws,
+      `@echo off\r\necho launcher warning 1>&2\r\n"${process.execPath}" %*\r\n`,
+      ["--generic-file", "a&b.md"],
+    );
+    assert.equal(proc.status, 0, proc.stderr);
+    assert.deepEqual(JSON.parse(proc.stdout), ["--generic-file", "a&b.md"]);
+  });
 });

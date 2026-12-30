@@ -11,7 +11,7 @@ if (-not $nodeCmd) {
     exit 1
 }
 
-$versionRaw = (& $nodeCmd.Source -v 2>&1 | Select-Object -First 1)
+$versionRaw = (& $nodeCmd.Source -v | Select-Object -First 1)
 $versionText = if ($null -ne $versionRaw) { $versionRaw.ToString().Trim() } else { '' }
 if ($versionText -notmatch '^v(\d+)\.(\d+)\.(\d+)') {
     [Console]::Error.WriteLine("Error: Unable to determine Node.js version from ""$versionText"". Node.js >= 22 is required.")
@@ -72,14 +72,17 @@ foreach ($item in $args) {
     }
 }
 
-if ($nodeCmd.Source -match '\.(?:cmd|bat)$') {
+# "node" can be a .cmd launcher, and cmd.exe would interpret characters such as "&" in the arguments.
+$nodeExe = (& $nodeCmd.Source -p 'process.execPath' | Select-Object -First 1)
+
+if ($IsWindows -eq $false) {
     $argArray = $forwarded.ToArray()
-    & $nodeCmd.Source @argArray
+    & $nodeExe @argArray
     exit $LASTEXITCODE
 }
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo
-$psi.FileName = $nodeCmd.Source
+$psi.FileName = $nodeExe
 $psi.UseShellExecute = $false
 $psi.Arguments = ($forwarded | ForEach-Object { ConvertTo-Win32Arg $_ }) -join ' '
 
