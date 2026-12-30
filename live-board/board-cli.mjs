@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { DEFAULT_CONFIG, loadConfig } from "../lib/config.mjs";
 import { ensurePrivateDir } from "../lib/json-store.mjs";
 import { detectSession, isNestedWorker, loadOrchestrators } from "../lib/orchestrators.mjs";
-import { assertWritablePath, expandHome, harnessPaths } from "../lib/paths.mjs";
+import { assertWritablePath, expandHome, harnessPaths, isMainModule } from "../lib/paths.mjs";
 import { buildSlug, isValidSlug, readSessions, writeSession } from "../lib/session-records.mjs";
 import { ensureServer } from "./ensure-server.mjs";
 import { normalizePathKey } from "./lib/checklist.mjs";
@@ -696,12 +695,7 @@ export async function runBoardCli(argv, overrides = {}) {
   }
 }
 
-function isExecutedDirectly(metaUrl) {
-  if (!process.argv[1]) return false;
-  return resolve(process.argv[1]).toLowerCase() === resolve(fileURLToPath(metaUrl)).toLowerCase();
-}
-
-if (isExecutedDirectly(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   void runBoardCli(process.argv.slice(2)).then((code) => {
     process.exitCode = code;
   });

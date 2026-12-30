@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -154,6 +154,16 @@ async function waitFor(fn, timeoutMs = 5_000) {
 }
 
 describe("live-board/board-cli.mjs help, open, status, link, and stop", { timeout: 45_000 }, () => {
+  it("runs when the installation is reached through a symlinked folder", () => {
+    const { root, env } = makeSandbox();
+    const linkedRepo = path.join(root, "linked-app");
+    fs.symlinkSync(REPO_ROOT, linkedRepo, "junction");
+    for (const [script, expected] of [["board-cli.mjs", /Commands:/], ["ensure-server.mjs", /Usage: ensure-server/]]) {
+      const run = spawnSync(process.execPath, [path.join(linkedRepo, "live-board", script), "--help"], { env, encoding: "utf8" });
+      assert.match(run.stdout, expected, script);
+    }
+  });
+
   it("prints help text for top-level and every subcommand with exit 0", async () => {
     const sb = makeSandbox();
     const cases = [

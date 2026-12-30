@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import http from "node:http";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { currentHostId, queryProcesses as defaultQueryProcesses } from "../lib/process-table.mjs";
+import { isMainModule } from "../lib/paths.mjs";
 import { listRuns, pruneRuns, sweepRuns } from "../lib/run-records.mjs";
 import { createStateCollector } from "./lib/board-state.mjs";
 import { computePageCsp, STRICT_API_CSP } from "./lib/csp.mjs";
@@ -388,11 +389,6 @@ export function createBoardServer({
   };
 }
 
-function isExecutedDirectly(metaUrl) {
-  if (!process.argv[1]) return false;
-  return resolve(process.argv[1]).toLowerCase() === resolve(fileURLToPath(metaUrl)).toLowerCase();
-}
-
 async function runCliMain() {
   let port;
   try {
@@ -443,6 +439,6 @@ async function runCliMain() {
   process.once("SIGTERM", shutdown);
 }
 
-if (isExecutedDirectly(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   void runCliMain();
 }

@@ -1,8 +1,8 @@
 import { execFile, spawn } from "node:child_process";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { harnessPaths } from "../lib/paths.mjs";
+import { harnessPaths, isMainModule } from "../lib/paths.mjs";
 import { acquireLock, isPidAlive, releaseLockSync } from "./lib/lock-file.mjs";
 import {
   BOARD_APP_ID,
@@ -229,11 +229,6 @@ export async function ensureServer({ port, env = process.env } = {}) {
   }
 }
 
-function isExecutedDirectly(metaUrl) {
-  if (!process.argv[1]) return false;
-  return resolve(process.argv[1]).toLowerCase() === resolve(fileURLToPath(metaUrl)).toLowerCase();
-}
-
 async function runCliMain(argv) {
   if (argv.includes("--help") || argv.includes("-h")) {
     process.stdout.write("Usage: ensure-server.mjs\nStarts the live board server in the background if not running, or restarts an outdated version, and prints its URL.\n");
@@ -248,6 +243,6 @@ async function runCliMain(argv) {
   }
 }
 
-if (isExecutedDirectly(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   void runCliMain(process.argv.slice(2));
 }
