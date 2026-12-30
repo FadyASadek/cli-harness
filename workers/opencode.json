@@ -1,0 +1,48 @@
+{
+  "schema": "cli-harness.worker.v1",
+  "id": "opencode",
+  "displayName": "OpenCode",
+  "command": "opencode",
+  "versionArgs": ["--version"],
+  "baseArgs": ["run", "--standalone", "--format", "json"],
+  "modelArgs": ["-m", "{model}"],
+  "effortArgs": null,
+  "modes": {
+    "write": ["--auto"],
+    "readOnly": null
+  },
+  "freshArgs": [],
+  "resumeArgs": ["--session", "{sessionId}"],
+  "logArgs": null,
+  "lastMessageArgs": null,
+  "prompt": {
+    "via": "stdin",
+    "args": []
+  },
+  "env": {},
+  "activity": {
+    "ignoreLogPatterns": []
+  },
+  "output": {
+    "format": "jsonl",
+    "messages": [
+      {
+        "where": { "type": "text" },
+        "path": "part.text"
+      }
+    ],
+    "messageJoin": "concat",
+    "sessionId": {
+      "from": "stdout",
+      "path": "sessionID"
+    },
+    "failure": [
+      {
+        "stream": "stdout",
+        "where": { "type": "error" },
+        "status": "failed",
+        "reason": "worker_error"
+      }
+    ]
+  }
+}
