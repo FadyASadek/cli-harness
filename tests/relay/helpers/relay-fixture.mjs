@@ -138,6 +138,7 @@ export function createRelaySandbox(prefix = "cli-harness-relay-") {
         stdio: ["ignore", "pipe", "pipe"],
       });
     git(["init", "-b", "main"]);
+    git(["config", "core.autocrlf", "false"]);
     git(["config", "user.name", "Demo Developer"]);
     git(["config", "user.email", "demo@users.noreply.github.com"]);
     fs.writeFileSync(path.join(dir, "README.md"), "# acme-shop\n", "utf8");
