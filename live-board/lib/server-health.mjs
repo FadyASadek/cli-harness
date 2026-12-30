@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import http from "node:http";
 
-import { DEFAULT_CONFIG, loadConfig } from "../../lib/config.mjs";
+import { DEFAULT_CONFIG, loadConfig, parsePortOverride } from "../../lib/config.mjs";
 
 const DEFAULT_PROBE_TIMEOUT_MS = 1_500;
 const MAX_HEALTH_BYTES = 64 * 1024;
@@ -11,25 +11,12 @@ export const BOARD_VERSION = JSON.parse(
   fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
 ).version;
 
-function parseEnvPortOverride(rawPort) {
-  if (rawPort === undefined || rawPort === null || String(rawPort).trim() === "") return null;
-  const trimmed = String(rawPort).trim();
-  if (!/^\d+$/.test(trimmed)) {
-    throw new RangeError(`Invalid CLI_HARNESS_PORT: ${String(rawPort)}`);
-  }
-  const port = Number(trimmed);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    throw new RangeError(`Invalid CLI_HARNESS_PORT: ${String(rawPort)}`);
-  }
-  return port;
-}
-
 export function resolveBoardPort(env = process.env) {
   try {
     return loadConfig(env).config.board.port;
   } catch (err) {
     if (err?.code === "ERR_INVALID_CONFIG") {
-      return parseEnvPortOverride(env?.CLI_HARNESS_PORT) ?? DEFAULT_CONFIG.board.port;
+      return parsePortOverride(env?.CLI_HARNESS_PORT) ?? DEFAULT_CONFIG.board.port;
     }
     throw err;
   }

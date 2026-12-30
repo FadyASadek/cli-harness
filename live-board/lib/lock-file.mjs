@@ -1,36 +1,15 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname } from "node:path";
 
-import { ensurePrivateDir } from "../../lib/json-store.mjs";
+import { ensurePrivateDir, writeJsonAtomic } from "../../lib/json-store.mjs";
 import { assertWritablePath } from "../../lib/paths.mjs";
 
 const IS_WINDOWS = process.platform === "win32";
 const PRIVATE_FILE_MODE = 0o600;
-const RETRYABLE_RENAME_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
-const RENAME_MAX_RETRIES = 4;
-const SLEEP_BUFFER = new Int32Array(new SharedArrayBuffer(4));
 
 function isFiniteNumber(candidate) {
   return typeof candidate === "number" && Number.isFinite(candidate);
-}
-
-function sleepSync(milliseconds) {
-  Atomics.wait(SLEEP_BUFFER, 0, 0, milliseconds);
-}
-
-function renameWithRetry(sourcePath, targetPath) {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      fs.renameSync(sourcePath, targetPath);
-      return;
-    } catch (err) {
-      if (!RETRYABLE_RENAME_CODES.has(err?.code) || attempt >= RENAME_MAX_RETRIES) {
-        throw err;
-      }
-      sleepSync(15 * (attempt + 1));
-    }
-  }
 }
 
 export function isPidAlive(pid) {
@@ -95,21 +74,11 @@ function tryAtomicStaleTakeover(lockPath, staleMs, env) {
   }
 
   const nonce = randomBytes(8).toString("hex");
-  const tmpName = `.${basename(lockPath)}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  const tmpPath = join(dirname(lockPath), tmpName);
   try {
     if (!isLockStale(lockPath, staleMs)) return null;
-    fs.writeFileSync(tmpPath, JSON.stringify({ pid: process.pid, nonce, at: Date.now() }), {
-      encoding: "utf8",
-      mode: PRIVATE_FILE_MODE,
-    });
-    if (!IS_WINDOWS) {
-      fs.chmodSync(tmpPath, PRIVATE_FILE_MODE);
-    }
-    renameWithRetry(tmpPath, lockPath);
+    writeJsonAtomic(lockPath, { pid: process.pid, nonce, at: Date.now() }, { env });
     return { lockPath, nonce };
   } catch {
-    removeQuietly(tmpPath);
     return null;
   } finally {
     releaseLockSync(takeoverLock);

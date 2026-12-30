@@ -7,6 +7,7 @@ import { expandHome, harnessPaths } from "../../lib/paths.mjs";
 import {
   collectDescendants,
   currentHostId,
+  hasKillProof,
   queryProcesses as defaultQueryProcesses,
   sameProcess,
 } from "../../lib/process-table.mjs";
@@ -26,8 +27,6 @@ const FALLBACK_DISPLAY_MATCH_MS = 2_000;
 const DEFAULT_PROCESS_TTL_MS = 15_000;
 const MAX_STALE_SNAPSHOT_TTLS = 4;
 const BYTES_PER_MB = 1024 * 1024;
-const OUTDIR_BOUNDARY_RE = /[/"'\s]/;
-const TOKEN_BOUNDARY_RE = /^[A-Za-z0-9._-]$/;
 
 const STATUS_SORT_ORDER = { waiting: 0, active: 1, idle: 2, done: 3 };
 const WORKER_LABEL_SORT_ORDER = {
@@ -73,41 +72,9 @@ function loadBoardConfigSafe(env) {
   }
 }
 
-function commandLineMatchesToken(commandLine, token) {
-  if (typeof commandLine !== "string" || typeof token !== "string" || token.length === 0) return false;
-  let cursor = 0;
-  while (cursor <= commandLine.length - token.length) {
-    const idx = commandLine.indexOf(token, cursor);
-    if (idx === -1) return false;
-    const before = idx > 0 ? commandLine[idx - 1] : "";
-    const after = idx + token.length < commandLine.length ? commandLine[idx + token.length] : "";
-    if (!TOKEN_BOUNDARY_RE.test(before) && !TOKEN_BOUNDARY_RE.test(after)) return true;
-    cursor = idx + 1;
-  }
-  return false;
-}
-
-function commandLineMatchesOutDir(commandLine, outDir) {
-  if (typeof commandLine !== "string" || typeof outDir !== "string") return false;
-  const normOut = outDir.replaceAll("\\", "/").toLowerCase().replace(/\/+$/, "");
-  if (!normOut) return false;
-  const normCmd = commandLine.replaceAll("\\", "/").toLowerCase();
-  let cursor = 0;
-  while (cursor <= normCmd.length - normOut.length) {
-    const idx = normCmd.indexOf(normOut, cursor);
-    if (idx === -1) return false;
-    const afterIdx = idx + normOut.length;
-    if (afterIdx === normCmd.length || OUTDIR_BOUNDARY_RE.test(normCmd[afterIdx])) return true;
-    cursor = idx + 1;
-  }
-  return false;
-}
-
 function hasPlatformKillProof(liveProc, record, platform) {
   if (platform !== "darwin") return true;
-  if (Number.isInteger(liveProc.pgid) && liveProc.pgid === liveProc.pid) return true;
-  if (commandLineMatchesToken(liveProc.commandLine, record.runId)) return true;
-  return commandLineMatchesOutDir(liveProc.commandLine, record.outDir);
+  return hasKillProof(liveProc, { runId: record.runId, outDir: record.outDir });
 }
 
 function findLocalWorkerProcess(record, procMap) {
