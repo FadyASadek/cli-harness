@@ -576,6 +576,26 @@ describe("relay end-to-end activity keep-alive, stall watchdog, hard timeout, an
       assert.equal(result.finalMessage, "silent finish ok");
     })();
 
-    await Promise.all([runStallKill, runHardTimeout, runStallDisabled]);
+    const runHeldPipe = (async () => {
+      const { sb, briefPath } = setupWatchdogSandbox("relay-held-pipe-");
+      const pidsFile = path.join(sb.root, "held-pids.json");
+      const cfg = {
+        exitImmediatelyWithPipeHolder: true,
+        spawnChild: { count: 1, delayMs: 60_000, holdPipes: true },
+        pidsFile,
+      };
+      const res = await runRelayAsync(
+        ["--brief", briefPath, "--cd", sb.workDir, "--out-dir", sb.outDir, "--read-only", "--stall-min", "0"],
+        { ...sb.env, WATCHDOG_WORKER_CONFIG: JSON.stringify(cfg) },
+        sb,
+      );
+      const [holderPid] = JSON.parse(fs.readFileSync(pidsFile, "utf8")).childPids;
+      sb.trackPid(holderPid);
+      assert.equal(isPidAlive(holderPid), true, "the relay must finish before the process holding its output does");
+      assert.equal(res.code, 0, res.stderr);
+      assert.match(res.stderr, /still holds its output open/);
+    })();
+
+    await Promise.all([runStallKill, runHardTimeout, runStallDisabled, runHeldPipe]);
   });
 });

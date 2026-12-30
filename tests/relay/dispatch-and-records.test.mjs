@@ -393,6 +393,19 @@ describe("relay git touchedFiles, worker_unavailable, records, and hostile paths
     assert.deepEqual(listRunFiles(sb.env), [], "missing worker must leave no running record in runs/");
   });
 
+  it("reports a command line the system refuses as a failed run and closes its record", { skip: process.platform !== "win32" }, () => {
+    const sb = makeSandboxWithDrivers("relay-longcmd-");
+    // Each quote is escaped, so the command line passes the 32,767-character Windows limit.
+    const briefPath = sb.writeBrief('"'.repeat(29_000));
+    const res = runRelaySync(
+      ["--brief", briefPath, "--cd", sb.workDir, "--out-dir", sb.outDir, "--worker", "mock-arg"],
+      sb.env,
+    );
+    assert.equal(res.status, 1, res.stderr);
+    assert.equal(readResult(sb.outDir).reason, "spawn_error");
+    assert.equal(readRunRecords(sb.env)[0].record.status, "failed");
+  });
+
   it("finishes the run when the reader of its output closes early", async () => {
     const sb = makeSandboxWithDrivers("relay-epipe-");
     const child = spawnRelay(

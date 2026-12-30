@@ -12,6 +12,26 @@ export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url
 export const RELAY_BIN = path.join(REPO_ROOT, "bin", "relay.mjs");
 export const MOCK_WORKER_PATH = path.join(REPO_ROOT, "tests", "fixtures", "mock-worker.mjs");
 
+const SLEEP_BUFFER = new Int32Array(new SharedArrayBuffer(4));
+
+function sleepSync(ms) {
+  Atomics.wait(SLEEP_BUFFER, 0, 0, ms);
+}
+
+function removeDirWithRetry(dirPath) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      fs.rmSync(dirPath, { recursive: true, force: true });
+      return;
+    } catch (err) {
+      if ((err?.code !== "EPERM" && err?.code !== "EBUSY" && err?.code !== "ENOTEMPTY") || attempt === 7) {
+        throw err;
+      }
+      sleepSync(40 * (attempt + 1));
+    }
+  }
+}
+
 export function makeMockDriver(overrides = {}) {
   return {
     schema: "cli-harness.worker.v1",
@@ -155,7 +175,7 @@ export function createRelaySandbox(prefix = "cli-harness-relay-") {
       }
     }
     trackedPids.clear();
-    fs.rmSync(root, { recursive: true, force: true });
+    removeDirWithRetry(root);
   };
 
   return {

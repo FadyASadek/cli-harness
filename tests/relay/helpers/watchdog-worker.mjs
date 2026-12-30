@@ -42,9 +42,11 @@ function spawnChildren(spec) {
   for (let index = 0; index < count; index += 1) {
     const child = spawn(process.execPath, ["-e", script], {
       stdio: holdPipes ? ["ignore", "inherit", "inherit"] : "ignore",
+      detached: holdPipes,
       windowsHide: true,
       env: process.env,
     });
+    if (holdPipes) child.unref();
     children.push(child);
   }
   return children;
