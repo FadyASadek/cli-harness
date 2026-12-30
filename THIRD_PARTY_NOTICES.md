@@ -7,6 +7,9 @@ below, which are also under the MIT License. Their copyright and permission noti
 
 Source: https://github.com/amElnagdy/guard-skills
 
+Copied unchanged from commit 95a54f2e366aafa0c2fd5fb7ee7e9c18e6779bee: `skills/clean-code-guard`,
+`skills/test-guard`, `skills/docs-guard`.
+
 ```text
 MIT License
 
@@ -35,6 +38,9 @@ SOFTWARE.
 ## delegate-skills
 
 Source: https://github.com/amElnagdy/delegate-skills
+
+The relay (`bin/relay.mjs`, `lib/relay/`) and `skills/worker-delegate` build on ideas and code from its
+`agy-delegate` skill, reworked for any worker.
 
 ```text
 MIT License
