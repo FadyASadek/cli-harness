@@ -71,6 +71,7 @@ export function createFixtureSourceTree(baseDir, options = {}) {
     extraFiles = {},
     removeRelPaths = [],
     boardCliScript = null,
+    compact = false,
   } = options;
 
   const omitted = new Set(omitDirs);
@@ -83,10 +84,29 @@ export function createFixtureSourceTree(baseDir, options = {}) {
     "utf8",
   );
 
-  const repoFolders = ["lib", "workers", "presets", "orchestrators", "policy", "skills"];
+  const repoFolders = compact
+    ? ["orchestrators", "policy"]
+    : ["lib", "workers", "presets", "orchestrators", "policy", "skills"];
   for (const folder of repoFolders) {
     if (omitted.has(folder)) continue;
     copyTree(path.join(REPO_ROOT, folder), path.join(sourceRoot, folder));
+  }
+
+  if (compact) {
+    if (!omitted.has("lib")) {
+      fs.mkdirSync(path.join(sourceRoot, "lib"), { recursive: true });
+      fs.writeFileSync(path.join(sourceRoot, "lib", "paths.mjs"), `export const v = "${version}";\n`, "utf8");
+    }
+    if (!omitted.has("workers")) {
+      fs.mkdirSync(path.join(sourceRoot, "workers"), { recursive: true });
+      fs.copyFileSync(path.join(REPO_ROOT, "workers", "codex.json"), path.join(sourceRoot, "workers", "codex.json"));
+      fs.copyFileSync(path.join(REPO_ROOT, "workers", "claude.json"), path.join(sourceRoot, "workers", "claude.json"));
+    }
+    if (!omitted.has("presets")) {
+      fs.mkdirSync(path.join(sourceRoot, "presets"), { recursive: true });
+      fs.copyFileSync(path.join(REPO_ROOT, "presets", "openai.json"), path.join(sourceRoot, "presets", "openai.json"));
+      fs.copyFileSync(path.join(REPO_ROOT, "presets", "anthropic.json"), path.join(sourceRoot, "presets", "anthropic.json"));
+    }
   }
 
   if (!omitted.has("bin")) {
