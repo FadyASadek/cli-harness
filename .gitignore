@@ -1,0 +1,16 @@
+node_modules/
+.worktrees/
+runs/
+logs/
+coverage/
+
+.env*
+*.key
+auth.json
+privacy-words.local.txt
+
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+desktop.ini
