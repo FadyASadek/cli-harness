@@ -1,0 +1,18 @@
+{
+  "schema": "cli-harness.orchestrator.v1",
+  "id": "claude-code",
+  "displayName": "Claude Code",
+  "badge": {
+    "label": "Claude",
+    "color": "#d97757"
+  },
+  "instructionFile": "{userHome}/.claude/CLAUDE.md",
+  "skillsDir": "{userHome}/.claude/skills",
+  "ruleBlocks": [],
+  "sessionEnv": [
+    "CLAUDE_CODE_SESSION_ID"
+  ],
+  "sessionEnvPriority": 20,
+  "nestedWorkerCheck": null,
+  "maxBytes": null
+}
