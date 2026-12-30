@@ -139,6 +139,35 @@ describe("lib/session-records.mjs persistence and filtering", () => {
     assert.deepEqual(loaded, [newer, older]);
   });
 
+  it("never opens auth.json, .key, or credential files in sessions directory", (t) => {
+    const { env } = makeTempEnv();
+    const sessionsDir = harnessPaths(env).sessions;
+    const secretFiles = [
+      path.join(sessionsDir, "auth.json"),
+      path.join(sessionsDir, "credentials.json"),
+      path.join(sessionsDir, ".credentials.json"),
+      path.join(sessionsDir, "token.key"),
+    ];
+    for (const secretPath of secretFiles) {
+      writeFileAtomic(secretPath, '{"secret":"do-not-read"}\n', { env });
+    }
+    writeSession({ slug: "demo-app--clean", orchestrator: "generic" }, env);
+
+    const readPaths = [];
+    t.mock.method(fs, "readFileSync", ((orig) => function (...args) {
+      readPaths.push(String(args[0]));
+      return orig.apply(this, args);
+    })(fs.readFileSync));
+
+    const loaded = readSessions(env);
+    assert.equal(loaded.length, 1);
+    assert.equal(loaded[0].slug, "demo-app--clean");
+    for (const touched of readPaths) {
+      const base = path.basename(touched).toLowerCase();
+      assert.equal(base === "auth.json" || base.endsWith(".key") || base.includes("credential"), false, `read sensitive file: ${touched}`);
+    }
+  });
+
   it("refuses invalid slugs and real-home writes without leaving files behind", () => {
     const { env } = makeTempEnv();
     assert.throws(() => writeSession({ slug: "../escape" }, env), RangeError);
