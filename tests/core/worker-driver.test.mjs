@@ -97,6 +97,27 @@ describe("lib/worker-driver.mjs bundled drivers, custom loading, and validation"
     );
   });
 
+  it("lists drivers from an alternate bundled directory merged with harnessHome/workers", () => {
+    const { root, env } = makeTempEnv();
+    const workersDir = harnessPaths(env).workers;
+    const altBundled = path.join(root, "alt-bundled-workers");
+    const baseDriver = loadDriver("claude", env);
+
+    writeJsonAtomic(
+      path.join(altBundled, "demo-cli.json"),
+      { ...baseDriver, id: "demo-cli", displayName: "Demo CLI", command: MOCK_WORKER_PATH },
+      { env },
+    );
+    writeJsonAtomic(
+      path.join(workersDir, "acme-worker.json"),
+      { ...baseDriver, id: "acme-worker", displayName: "Acme Worker", command: MOCK_WORKER_PATH },
+      { env },
+    );
+
+    const listed = listDrivers(env, { bundledDir: altBundled });
+    assert.deepEqual(listed.map((driver) => driver.id), ["acme-worker", "demo-cli"]);
+  });
+
   it("reports exact error paths for malformed drivers, unknown placeholders, invalid regexes, and prompt.via mismatches", () => {
     assert.equal(validateDriver(null).errors[0].path, "");
 
