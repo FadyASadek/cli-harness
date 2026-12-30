@@ -8,6 +8,7 @@ import { loadConfig } from "../../lib/config.mjs";
 import { harnessPaths } from "../../lib/paths.mjs";
 import { applyInstallPlan } from "../../lib/install/apply.mjs";
 import { parseBlock } from "../../lib/install/block.mjs";
+import { checkInstall } from "../../lib/install/check.mjs";
 import { loadManifest } from "../../lib/install/manifest.mjs";
 import { planInstall } from "../../lib/install/plan.mjs";
 import { findInterruptedRuns, undoInterruptedRuns } from "../../lib/install/recovery.mjs";
@@ -546,5 +547,54 @@ describe("lib/install/apply.mjs transactional apply, journal, backup, and rollba
     assert.deepEqual(kept, []);
     assert.deepEqual(findInterruptedRuns(paths), []);
     assertSnapshotsEqual(snapshotDir(ws.homeDir), before);
+  });
+
+  it("treats a dangling link at <skills>/clean-code-guard as a foreign skill folder and writes nothing to its target", () => {
+    const ws = makeWorkspace();
+    const sourceRoot = createFixtureSourceTree(ws.root, {
+      compact: true,
+      extraFiles: { "skills/clean-code-guard/SKILL.md": "# clean-code-guard\n" },
+    });
+    const catalog = loadCatalog(sourceRoot, ws.env);
+
+    const danglingTarget = path.join(ws.homeDir, "missing-skill-target");
+    const skillLink = path.join(ws.homeDir, ".claude", "skills", "clean-code-guard");
+    fs.mkdirSync(danglingTarget, { recursive: true });
+    fs.mkdirSync(path.dirname(skillLink), { recursive: true });
+    fs.symlinkSync(danglingTarget, skillLink, process.platform === "win32" ? "junction" : "dir");
+    fs.rmdirSync(danglingTarget);
+    assert.equal(fs.existsSync(danglingTarget), false);
+    assert.equal(fs.lstatSync(skillLink).isSymbolicLink(), true);
+
+    const plan = planInstall({
+      sourceRoot,
+      env: ws.env,
+      selections: {
+        orchestrators: ["claude-code"],
+        genericFile: null,
+        preset: catalog.presetById.get("anthropic"),
+        workerId: "claude",
+      },
+      flags: {},
+      catalog,
+    });
+    const foreignItem = plan.items.find((item) => item.skillName === "clean-code-guard");
+    assert.ok(foreignItem);
+    assert.equal(foreignItem.action, "skip");
+    assert.equal(foreignItem.foreignSkill, true);
+
+    const outcome = applyInstallPlan({ plan, env: ws.env });
+    assert.equal(outcome.notices.some((notice) => notice.includes("clean-code-guard")), true);
+    assert.equal(fs.existsSync(danglingTarget), false, "nothing must be written to the dangling link target");
+    assert.equal(fs.lstatSync(skillLink).isSymbolicLink(), true);
+
+    const checkReport = checkInstall({ sourceRoot, env: ws.env, catalog });
+    assert.equal(checkReport.ok, true);
+    assert.equal(
+      checkReport.entries.some(
+        (entry) => entry.status === "skip" && entry.detail === 'foreign skill folder "clean-code-guard"',
+      ),
+      true,
+    );
   });
 });

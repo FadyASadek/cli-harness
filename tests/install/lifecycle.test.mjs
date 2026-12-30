@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, describe, it } from "node:test";
 
+import { runCli } from "../../install.mjs";
 import { writeJsonAtomic } from "../../lib/json-store.mjs";
 import { harnessPaths } from "../../lib/paths.mjs";
 import { applyInstallPlan } from "../../lib/install/apply.mjs";
 import { parseBlock } from "../../lib/install/block.mjs";
 import { checkInstall, formatCheckReport } from "../../lib/install/check.mjs";
+import { canonicalPathKey } from "../../lib/install/fs-ops.mjs";
 import { loadManifest } from "../../lib/install/manifest.mjs";
 import { planInstall } from "../../lib/install/plan.mjs";
 import { loadCatalog } from "../../lib/install/sources.mjs";
@@ -25,6 +28,24 @@ function makeWorkspace() {
   const ws = createTempWorkspace("cli-harness-lifecycle-");
   workspaces.push(ws);
   return ws;
+}
+
+function installClaudeFixture(ws, sourceRoot) {
+  const catalog = loadCatalog(sourceRoot, ws.env);
+  const plan = planInstall({
+    sourceRoot,
+    env: ws.env,
+    selections: {
+      orchestrators: ["claude-code"],
+      genericFile: null,
+      preset: catalog.presetById.get("anthropic"),
+      workerId: "claude",
+    },
+    flags: {},
+    catalog,
+  });
+  applyInstallPlan({ plan, env: ws.env });
+  return catalog;
 }
 
 afterEach(() => {
@@ -111,6 +132,107 @@ describe("lib/install/check.mjs drift detection", () => {
     const configDrift = checkInstall({ sourceRoot, env: ws.env, catalog });
     assert.equal(configDrift.ok, false);
     assert.equal(configDrift.entries.some((e) => e.status === "drift" && e.path === paths.config), true);
+  });
+
+  it("reports drift when config.json names a worker that does not exist", () => {
+    const ws = makeWorkspace();
+    const sourceRoot = createFixtureSourceTree(ws.root, { compact: true });
+    const paths = harnessPaths(ws.env);
+    const catalog = installClaudeFixture(ws, sourceRoot);
+
+    const baseConfig = JSON.parse(fs.readFileSync(paths.config, "utf8"));
+    writeJsonAtomic(paths.config, { ...baseConfig, worker: "no-such-worker" }, { env: ws.env });
+    const beforeCheck = snapshotDir(ws.homeDir);
+
+    const report = checkInstall({ sourceRoot, env: ws.env, catalog });
+    assert.equal(report.ok, false);
+    assert.equal(report.exitCode, 1);
+    assert.equal(
+      report.entries.some(
+        (entry) => entry.status === "drift" && entry.path === paths.config && /no-such-worker/.test(entry.detail),
+      ),
+      true,
+      formatCheckReport(report),
+    );
+    assertSnapshotsEqual(snapshotDir(ws.homeDir), beforeCheck);
+
+    // Also catches a non-existent worker referenced only by a single tier override.
+    writeJsonAtomic(
+      paths.config,
+      {
+        ...baseConfig,
+        worker: "claude",
+        tiers: { ...baseConfig.tiers, reviewer: { ...baseConfig.tiers.reviewer, worker: "missing-tier-worker" } },
+      },
+      { env: ws.env },
+    );
+    const tierReport = checkInstall({ sourceRoot, env: ws.env, catalog });
+    assert.equal(tierReport.ok, false);
+    assert.equal(
+      tierReport.entries.some(
+        (entry) => entry.status === "drift" && entry.path === paths.config && /missing-tier-worker/.test(entry.detail),
+      ),
+      true,
+      formatCheckReport(tierReport),
+    );
+  });
+
+  it("reports drift when a custom worker file is invalid", () => {
+    const ws = makeWorkspace();
+    const sourceRoot = createFixtureSourceTree(ws.root, { compact: true });
+    const paths = harnessPaths(ws.env);
+    const catalog = installClaudeFixture(ws, sourceRoot);
+
+    fs.writeFileSync(
+      path.join(paths.workers, "custom-bad.json"),
+      JSON.stringify({ schema: "cli-harness.worker.v1", id: "custom-bad" }),
+      "utf8",
+    );
+    const baseConfig = JSON.parse(fs.readFileSync(paths.config, "utf8"));
+    writeJsonAtomic(paths.config, { ...baseConfig, worker: "custom-bad" }, { env: ws.env });
+    const beforeCheck = snapshotDir(ws.homeDir);
+
+    const report = checkInstall({ sourceRoot, env: ws.env, catalog });
+    assert.equal(report.ok, false);
+    assert.equal(report.exitCode, 1);
+    assert.equal(
+      report.entries.some(
+        (entry) => entry.status === "drift" && entry.path === paths.config && /Invalid worker driver/.test(entry.detail),
+      ),
+      true,
+      formatCheckReport(report),
+    );
+    assertSnapshotsEqual(snapshotDir(ws.homeDir), beforeCheck);
+  });
+
+  it('reports drift when "generic" has no instruction file', () => {
+    const ws = makeWorkspace();
+    const sourceRoot = createFixtureSourceTree(ws.root, { compact: true });
+    const paths = harnessPaths(ws.env);
+    const catalog = installClaudeFixture(ws, sourceRoot);
+
+    const { manifest } = loadManifest(paths.manifest);
+    writeJsonAtomic(
+      paths.manifest,
+      { ...manifest, orchestrators: ["claude-code", "generic"], genericFile: null },
+      { env: ws.env },
+    );
+    const beforeCheck = snapshotDir(ws.homeDir);
+
+    const report = checkInstall({ sourceRoot, env: ws.env, catalog });
+    assert.equal(report.ok, false);
+    assert.equal(report.exitCode, 1);
+    assert.equal(
+      report.entries.some(
+        (entry) =>
+          entry.status === "drift" &&
+          entry.path === paths.manifest &&
+          /generic orchestrator has no instruction file/.test(entry.detail),
+      ),
+      true,
+      formatCheckReport(report),
+    );
+    assertSnapshotsEqual(snapshotDir(ws.homeDir), beforeCheck);
   });
 });
 
@@ -218,6 +340,192 @@ describe("upgrade over older version", () => {
     assert.deepEqual(fs.readFileSync(paths.config), customConfigBytes, "config.json still untouched without --force-config");
     assert.equal(parseBlock(fs.readFileSync(claudeMd, "utf8")).intact, true);
     assert.match(fs.readFileSync(modifiedSkillFile, "utf8"), /worker-delegate \(0\.2\.0\)/);
+  });
+
+  it("upgrades and checks a linked skill folder that was installed with forceSkills", () => {
+    const ws = makeWorkspace();
+    const sourceV1 = createFixtureSourceTree(ws.root, {
+      version: "0.1.0",
+      compact: true,
+      extraFiles: { "skills/worker-delegate/references/old.md": "# old ref\n" },
+    });
+    const sourceV2 = createFixtureSourceTree(ws.root, {
+      version: "0.2.0",
+      compact: true,
+    });
+    const catalogV1 = loadCatalog(sourceV1, ws.env);
+    const catalogV2 = loadCatalog(sourceV2, ws.env);
+
+    const realSkillDir = path.join(ws.homeDir, "linked-worker-delegate");
+    const skillLink = path.join(ws.homeDir, ".claude", "skills", "worker-delegate");
+    fs.mkdirSync(realSkillDir, { recursive: true });
+    fs.mkdirSync(path.dirname(skillLink), { recursive: true });
+    fs.symlinkSync(realSkillDir, skillLink, process.platform === "win32" ? "junction" : "dir");
+
+    const selections = {
+      orchestrators: ["claude-code"],
+      genericFile: null,
+      preset: catalogV1.presetById.get("anthropic"),
+      workerId: "claude",
+    };
+
+    const planV1 = planInstall({
+      sourceRoot: sourceV1,
+      env: ws.env,
+      selections,
+      flags: { forceSkills: true },
+      catalog: catalogV1,
+    });
+    applyInstallPlan({ plan: planV1, env: ws.env });
+    assert.match(fs.readFileSync(path.join(realSkillDir, "SKILL.md"), "utf8"), /0\.1\.0/);
+    assert.equal(fs.existsSync(path.join(realSkillDir, "references", "old.md")), true);
+
+    // Next run without forceSkills must recognize the linked skill as managed, upgrade it, and remove obsolete files.
+    const planV2 = planInstall({
+      sourceRoot: sourceV2,
+      env: ws.env,
+      selections,
+      flags: {},
+      catalog: catalogV2,
+    });
+    applyInstallPlan({ plan: planV2, env: ws.env });
+    assert.equal(fs.lstatSync(skillLink).isSymbolicLink(), true);
+    assert.match(fs.readFileSync(path.join(realSkillDir, "SKILL.md"), "utf8"), /0\.2\.0/);
+    assert.equal(fs.existsSync(path.join(realSkillDir, "references", "old.md")), false);
+
+    const cleanCheck = checkInstall({ sourceRoot: sourceV2, env: ws.env, catalog: catalogV2 });
+    assert.equal(cleanCheck.ok, true, formatCheckReport(cleanCheck));
+    assert.equal(
+      cleanCheck.entries.some(
+        (entry) => entry.status === "ok" && entry.path === path.join(skillLink, "SKILL.md"),
+      ),
+      true,
+      formatCheckReport(cleanCheck),
+    );
+
+    // Editing the linked skill file must trigger drift rather than being skipped as foreign.
+    fs.appendFileSync(path.join(realSkillDir, "SKILL.md"), "\n# local edit\n", "utf8");
+    const driftCheck = checkInstall({ sourceRoot: sourceV2, env: ws.env, catalog: catalogV2 });
+    assert.equal(driftCheck.ok, false);
+    assert.equal(
+      driftCheck.entries.some(
+        (entry) => entry.status === "drift" && entry.path === path.join(skillLink, "SKILL.md"),
+      ),
+      true,
+      formatCheckReport(driftCheck),
+    );
+  });
+
+  it("upgrades codex too when claude-code,codex was installed and upgraded with only claude-code", () => {
+    const ws = makeWorkspace();
+    const paths = harnessPaths(ws.env);
+    const sourceV1 = createFixtureSourceTree(ws.root, {
+      version: "0.1.0",
+      compact: true,
+    });
+    const sourceV2 = createFixtureSourceTree(ws.root, {
+      version: "0.2.0",
+      compact: true,
+      extraFiles: {
+        "orchestrators/codex/preamble.md": "# Codex v2 preamble\n",
+      },
+    });
+    const catalogV1 = loadCatalog(sourceV1, ws.env);
+    const catalogV2 = loadCatalog(sourceV2, ws.env);
+
+    const planV1 = planInstall({
+      sourceRoot: sourceV1,
+      env: ws.env,
+      selections: {
+        orchestrators: ["claude-code", "codex"],
+        genericFile: null,
+        preset: catalogV1.presetById.get("anthropic"),
+        workerId: "claude",
+      },
+      flags: {},
+      catalog: catalogV1,
+    });
+    applyInstallPlan({ plan: planV1, env: ws.env });
+
+    const planV2 = planInstall({
+      sourceRoot: sourceV2,
+      env: ws.env,
+      selections: {
+        orchestrators: ["claude-code"],
+        genericFile: null,
+        preset: null,
+        workerId: null,
+      },
+      flags: {},
+      catalog: catalogV2,
+    });
+    applyInstallPlan({ plan: planV2, env: ws.env });
+
+    const codexMd = path.join(ws.homeDir, ".codex", "AGENTS.md");
+    const codexSkill = path.join(ws.homeDir, ".agents", "skills", "worker-delegate", "SKILL.md");
+    assert.equal(fs.readFileSync(codexMd, "utf8").includes("# Codex v2 preamble"), true);
+    assert.equal(parseBlock(fs.readFileSync(codexMd, "utf8")).intact, true);
+    assert.match(fs.readFileSync(codexSkill, "utf8"), /0\.2\.0/);
+    assert.deepEqual(loadManifest(paths.manifest).manifest.orchestrators, ["claude-code", "codex"]);
+
+    const checkReport = checkInstall({ sourceRoot: sourceV2, env: ws.env, catalog: catalogV2 });
+    assert.equal(checkReport.ok, true, formatCheckReport(checkReport));
+    assert.equal(checkReport.exitCode, 0);
+  });
+
+  it("refuses a different --generic-file with exitCode 2 and leaves the home unchanged", async () => {
+    const ws = makeWorkspace();
+    const sourceRoot = createFixtureSourceTree(ws.root, { compact: true });
+    const catalog = loadCatalog(sourceRoot, ws.env);
+
+    const firstGeneric = path.join(ws.homeDir, "first-agent.md");
+    const secondGeneric = path.join(ws.homeDir, "second-agent.md");
+
+    const planV1 = planInstall({
+      sourceRoot,
+      env: ws.env,
+      selections: {
+        orchestrators: ["generic"],
+        genericFile: firstGeneric,
+        preset: catalog.presetById.get("anthropic"),
+        workerId: "claude",
+      },
+      flags: {},
+      catalog,
+    });
+    applyInstallPlan({ plan: planV1, env: ws.env });
+
+    const before = snapshotDir(ws.homeDir);
+
+    assert.throws(
+      () =>
+        planInstall({
+          sourceRoot,
+          env: ws.env,
+          selections: {
+            orchestrators: ["generic"],
+            genericFile: secondGeneric,
+            preset: null,
+            workerId: null,
+          },
+          flags: {},
+          catalog,
+        }),
+      (err) => err?.code === "ERR_USAGE" && err?.exitCode === 2 && /--generic-file/.test(err.message),
+    );
+
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    const stderrChunks = [];
+    stderr.on("data", (chunk) => stderrChunks.push(chunk));
+    const exitCode = await runCli(
+      ["--orchestrators", "generic", "--generic-file", secondGeneric, "--home", ws.homeDir, "--yes"],
+      { env: ws.env, sourceRoot, isTTY: false, stdin: new PassThrough(), stdout, stderr },
+    );
+    assert.equal(exitCode, 2);
+    assert.match(Buffer.concat(stderrChunks).toString("utf8"), /--generic-file/);
+    assert.equal(fs.existsSync(secondGeneric), false);
+    assertSnapshotsEqual(snapshotDir(ws.homeDir), before);
   });
 });
 
@@ -430,5 +738,95 @@ describe("lib/install/uninstall.mjs byte-exact restore, safety, and rollback", (
         `uninstall rollback failed at write step ${failAt}`,
       );
     }
+  });
+
+  it("refuses uninstall with ERR_TARGET_CHANGED when a planned file is edited before apply", () => {
+    const ws = makeWorkspace();
+    const sourceRoot = createFixtureSourceTree(ws.root, { compact: true });
+
+    const claudeMd = path.join(ws.homeDir, ".claude", "CLAUDE.md");
+    fs.mkdirSync(path.dirname(claudeMd), { recursive: true });
+    fs.writeFileSync(claudeMd, "# Original notes\n", "utf8");
+    installClaudeFixture(ws, sourceRoot);
+
+    const uninstallPlan = planUninstall({ env: ws.env, flags: { forceConfig: true } });
+
+    fs.appendFileSync(claudeMd, "\n# Edited after uninstall plan\n", "utf8");
+    const editedBytes = fs.readFileSync(claudeMd);
+    const beforeApply = snapshotDir(ws.homeDir);
+
+    assert.throws(
+      () => applyUninstallPlan({ plan: uninstallPlan, env: ws.env, sourceRoot }),
+      (err) => err?.code === "ERR_TARGET_CHANGED",
+    );
+    assert.deepEqual(fs.readFileSync(claudeMd), editedBytes);
+    assertSnapshotsEqual(snapshotDir(ws.homeDir), beforeApply);
+  });
+
+  it("leaves a user junction or symlink in place of a folder listed in createdDirs during uninstall", () => {
+    const ws = makeWorkspace();
+    const paths = harnessPaths(ws.env);
+    const sourceRoot = createFixtureSourceTree(ws.root, { compact: true });
+    installClaudeFixture(ws, sourceRoot);
+
+    const skillsDir = path.join(ws.homeDir, ".claude", "skills");
+    const { manifest } = loadManifest(paths.manifest);
+    assert.equal(
+      manifest.createdDirs.some((dir) => canonicalPathKey(dir) === canonicalPathKey(fs.realpathSync.native(skillsDir))),
+      true,
+      "manifest.createdDirs must include the installed skills folder",
+    );
+
+    // Replace the installer-created skills folder with a user junction/symlink pointing to a non-empty folder.
+    const userSkillsDir = path.join(ws.homeDir, "user-skills");
+    fs.cpSync(skillsDir, userSkillsDir, { recursive: true });
+    fs.writeFileSync(path.join(userSkillsDir, "keep.txt"), "user file\n", "utf8");
+    fs.rmSync(skillsDir, { recursive: true, force: true });
+    fs.symlinkSync(userSkillsDir, skillsDir, process.platform === "win32" ? "junction" : "dir");
+
+    const outcome = applyUninstallPlan({
+      plan: planUninstall({ env: ws.env, flags: { forceConfig: true } }),
+      env: ws.env,
+      sourceRoot,
+    });
+
+    assert.equal(outcome.changed, true);
+    assert.equal(fs.lstatSync(skillsDir).isSymbolicLink(), true, "user junction/symlink must stay in place");
+    assert.equal(fs.readFileSync(path.join(userSkillsDir, "keep.txt"), "utf8"), "user file\n");
+    assert.equal(fs.existsSync(path.join(ws.homeDir, ".claude", "CLAUDE.md")), false);
+    assert.equal(fs.existsSync(paths.app), false);
+  });
+
+  it("empties the block instead of deleting when an installer-created CLAUDE.md was replaced by a file symlink", (t) => {
+    const ws = makeWorkspace();
+    const sourceRoot = createFixtureSourceTree(ws.root, { compact: true });
+    installClaudeFixture(ws, sourceRoot);
+
+    const claudeMd = path.join(ws.homeDir, ".claude", "CLAUDE.md");
+    const realFile = path.join(ws.homeDir, "dotfiles", "CLAUDE.md");
+    fs.mkdirSync(path.dirname(realFile), { recursive: true });
+    fs.writeFileSync(realFile, fs.readFileSync(claudeMd));
+    fs.unlinkSync(claudeMd);
+
+    try {
+      fs.symlinkSync(realFile, claudeMd, "file");
+    } catch (err) {
+      if (err?.code === "EPERM" || err?.code === "EACCES") {
+        // node:test does not run afterEach for tests that call t.skip().
+        ws.cleanup();
+        t.skip("file symlink creation is not permitted on this platform without elevated privileges or Developer Mode");
+        return;
+      }
+      throw err;
+    }
+
+    const uninstallPlan = planUninstall({ env: ws.env, flags: { forceConfig: true } });
+    const policyItem = uninstallPlan.items.find((item) => item.category === "policy");
+    assert.equal(policyItem.action, "update");
+
+    applyUninstallPlan({ plan: uninstallPlan, env: ws.env, sourceRoot });
+    assert.equal(fs.lstatSync(claudeMd).isSymbolicLink(), true, "file symlink must stay in place");
+    assert.equal(fs.existsSync(realFile), true, "symlink target file must not be deleted");
+    assert.equal(fs.readFileSync(realFile, "utf8"), "");
   });
 });

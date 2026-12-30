@@ -380,4 +380,41 @@ describe("lib/install/plan.mjs read-only planning, validation, and deduplication
       true,
     );
   });
+
+  it("formatPlan shows the real target of a linked folder or file", () => {
+    const ws = makeWorkspace();
+    // Resolve 8.3 short names on Windows so unlinked paths compare equal to their real paths.
+    const realHome = fs.realpathSync.native(ws.homeDir);
+    const env = { CLI_HARNESS_TEST: "1", CLI_HARNESS_USER_HOME: realHome };
+    const sourceRoot = createFixtureSourceTree(ws.root, { compact: true });
+    const catalog = loadCatalog(sourceRoot, env);
+
+    const realClaudeDir = path.join(realHome, "shared-claude");
+    const claudeDirLink = path.join(realHome, ".claude");
+    fs.mkdirSync(realClaudeDir, { recursive: true });
+    fs.writeFileSync(path.join(realClaudeDir, "CLAUDE.md"), "# Linked dir\n", "utf8");
+    fs.symlinkSync(realClaudeDir, claudeDirLink, process.platform === "win32" ? "junction" : "dir");
+
+    const plan = planInstall({
+      sourceRoot,
+      env,
+      selections: {
+        orchestrators: ["claude-code"],
+        genericFile: null,
+        preset: catalog.presetById.get("anthropic"),
+        workerId: "claude",
+      },
+      flags: {},
+      catalog,
+    });
+    const rendered = formatPlan(plan);
+
+    const claudeTarget = path.join(claudeDirLink, "CLAUDE.md");
+    const claudeReal = path.join(realClaudeDir, "CLAUDE.md");
+    assert.equal(rendered.includes(`${claudeTarget} -> ${claudeReal}`), true, rendered);
+
+    const configLine = rendered.split("\n").find((line) => line.includes("config.json"));
+    assert.ok(configLine);
+    assert.equal(configLine.includes(" -> "), false, `unlinked config.json must not show arrow: ${configLine}`);
+  });
 });
