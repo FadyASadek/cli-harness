@@ -70,6 +70,12 @@ describe("lib/worker-output.mjs structured and text parsing", () => {
     const errSummary = errParser.finish();
     assert.equal(errSummary.sessionId, "cl_124");
     assert.equal(errSummary.failure?.reason, "worker_error");
+
+    const noisyParser = createOutputParser(claudeDriver);
+    noisyParser.pushStdout('hook: formatting done\n{"session_id":"cl_125","result":"Denied.","is_error":true}\n{not json}\n');
+    const noisySummary = noisyParser.finish();
+    assert.equal(noisySummary.sessionId, "cl_125");
+    assert.equal(noisySummary.failure?.reason, "worker_error");
   });
 
   it("parses text stdout, log session ID, and stderr permission denial for agy driver", () => {

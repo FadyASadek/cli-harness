@@ -651,6 +651,11 @@ describe("lib/run-records.mjs sweepRuns adversarial rules", () => {
     });
     assert.deepEqual(skipped, { ended: 0, exited: 0, refused: 0 });
 
+    const goneEnv = makeTempEnv().env;
+    const gone = createRun({ startedAt: baseTime, relayPid: 910, relayStartId: 1, workerPid: 911, workerStartId: 2, terminateRefused: true }, goneEnv);
+    await sweepRuns({ env: goneEnv, query: async () => new Map(), now: baseTime + 15_000, platform: "linux" });
+    assert.equal(readDiskRecord(goneEnv, gone.runId).status, "exited", "a refused worker that ended by itself must not stay running");
+
     allowKill = true;
     const retried = await sweepRuns({
       env: env3,
