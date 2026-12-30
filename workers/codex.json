@@ -1,0 +1,69 @@
+{
+  "schema": "cli-harness.worker.v1",
+  "id": "codex",
+  "displayName": "Codex CLI",
+  "command": "codex",
+  "versionArgs": ["--version"],
+  "baseArgs": ["exec", "--json", "--skip-git-repo-check"],
+  "modelArgs": ["-m", "{model}"],
+  "effortArgs": null,
+  "modes": {
+    "write": ["--sandbox", "workspace-write"],
+    "readOnly": ["--sandbox", "read-only"]
+  },
+  "freshArgs": [],
+  "resumeArgs": ["resume", "{sessionId}"],
+  "logArgs": null,
+  "lastMessageArgs": ["-o", "{lastMessageFile}"],
+  "prompt": {
+    "via": "stdin",
+    "args": ["-"]
+  },
+  "env": {},
+  "activity": {
+    "ignoreLogPatterns": []
+  },
+  "output": {
+    "format": "jsonl",
+    "messages": [
+      {
+        "where": {
+          "type": "item.completed",
+          "item.type": "agent_message"
+        },
+        "path": "item.text"
+      }
+    ],
+    "messageJoin": "last",
+    "sessionId": {
+      "from": "stdout",
+      "where": { "type": "thread.started" },
+      "path": "thread_id"
+    },
+    "failure": [
+      {
+        "stream": "stdout",
+        "where": { "type": "turn.failed" },
+        "status": "failed",
+        "reason": "worker_error"
+      },
+      {
+        "stream": "stdout",
+        "where": { "type": "error" },
+        "notWhere": { "severity": "warning" },
+        "status": "failed",
+        "reason": "worker_error"
+      },
+      {
+        "stream": "stdout",
+        "where": {
+          "type": "item.completed",
+          "item.type": "error"
+        },
+        "notWhere": { "item.severity": "warning" },
+        "status": "failed",
+        "reason": "worker_error"
+      }
+    ]
+  }
+}

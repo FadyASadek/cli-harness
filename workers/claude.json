@@ -1,0 +1,47 @@
+{
+  "schema": "cli-harness.worker.v1",
+  "id": "claude",
+  "displayName": "Claude Code",
+  "command": "claude",
+  "versionArgs": ["--version"],
+  "baseArgs": ["-p", "--output-format", "json"],
+  "modelArgs": ["--model", "{model}"],
+  "effortArgs": ["--effort", "{effort}"],
+  "modes": {
+    "write": ["--permission-mode", "acceptEdits"],
+    "readOnly": ["--permission-mode", "plan"]
+  },
+  "freshArgs": [],
+  "resumeArgs": ["--resume", "{sessionId}"],
+  "logArgs": null,
+  "lastMessageArgs": null,
+  "prompt": {
+    "via": "stdin",
+    "args": []
+  },
+  "env": {},
+  "activity": {
+    "ignoreLogPatterns": []
+  },
+  "output": {
+    "format": "json",
+    "messages": [
+      {
+        "path": "result"
+      }
+    ],
+    "messageJoin": "last",
+    "sessionId": {
+      "from": "stdout",
+      "path": "session_id"
+    },
+    "failure": [
+      {
+        "stream": "stdout",
+        "where": { "is_error": true },
+        "status": "failed",
+        "reason": "worker_error"
+      }
+    ]
+  }
+}

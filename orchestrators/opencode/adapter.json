@@ -1,0 +1,18 @@
+{
+  "schema": "cli-harness.orchestrator.v1",
+  "id": "opencode",
+  "displayName": "OpenCode",
+  "badge": {
+    "label": "OpenCode",
+    "color": "#6366f1"
+  },
+  "instructionFile": "{userHome}/.config/opencode/AGENTS.md",
+  "skillsDir": "{userHome}/.config/opencode/skills",
+  "ruleBlocks": [],
+  "sessionEnv": [
+    "OPENCODE_SESSION_ID"
+  ],
+  "sessionEnvPriority": 10,
+  "nestedWorkerCheck": null,
+  "maxBytes": null
+}

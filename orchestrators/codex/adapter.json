@@ -1,0 +1,25 @@
+{
+  "schema": "cli-harness.orchestrator.v1",
+  "id": "codex",
+  "displayName": "Codex",
+  "badge": {
+    "label": "Codex",
+    "color": "#10a37f"
+  },
+  "instructionFile": "{userHome}/.codex/AGENTS.md",
+  "skillsDir": "{userHome}/.agents/skills",
+  "ruleBlocks": [
+    {
+      "file": "{userHome}/.codex/rules/default.rules",
+      "template": "codex-default.rules",
+      "comment": "#"
+    }
+  ],
+  "sessionEnv": [
+    "CODEX_THREAD_ID",
+    "CODEX_SESSION_ID"
+  ],
+  "sessionEnvPriority": 30,
+  "nestedWorkerCheck": "codex-rollout",
+  "maxBytes": null
+}

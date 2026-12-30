@@ -1,0 +1,16 @@
+{
+  "schema": "cli-harness.orchestrator.v1",
+  "id": "generic",
+  "displayName": "Generic Agent",
+  "badge": {
+    "label": "Custom",
+    "color": "#64748b"
+  },
+  "instructionFile": null,
+  "skillsDir": null,
+  "ruleBlocks": [],
+  "sessionEnv": [],
+  "sessionEnvPriority": 0,
+  "nestedWorkerCheck": null,
+  "maxBytes": null
+}

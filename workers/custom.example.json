@@ -1,0 +1,34 @@
+{
+  "schema": "cli-harness.worker.v1",
+  "note": "Example custom worker driver. Copy to ~/.cli-harness/workers/<id>.json and adjust command and flags for your CLI.",
+  "id": "custom-example",
+  "displayName": "Custom Example CLI",
+  "command": "my-agent-cli",
+  "versionArgs": ["--version"],
+  "baseArgs": ["run"],
+  "modelArgs": ["--model", "{model}"],
+  "effortArgs": null,
+  "modes": {
+    "write": ["--edit"],
+    "readOnly": ["--plan"]
+  },
+  "freshArgs": [],
+  "resumeArgs": ["--resume", "{sessionId}"],
+  "logArgs": ["--log-file", "{logFile}"],
+  "lastMessageArgs": null,
+  "prompt": {
+    "via": "stdin",
+    "args": []
+  },
+  "env": {},
+  "activity": {
+    "ignoreLogPatterns": []
+  },
+  "output": {
+    "format": "text",
+    "messages": [],
+    "messageJoin": "concat",
+    "sessionId": null,
+    "failure": []
+  }
+}

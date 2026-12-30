@@ -1,0 +1,47 @@
+{
+  "schema": "cli-harness.worker.v1",
+  "id": "agy",
+  "displayName": "Antigravity CLI",
+  "command": "agy",
+  "versionArgs": ["changelog"],
+  "baseArgs": ["--no-server", "--print-timeout", "0"],
+  "modelArgs": ["--model", "{model}"],
+  "effortArgs": ["--effort", "{effort}"],
+  "modes": {
+    "write": ["--mode", "auto"],
+    "readOnly": ["--mode", "plan"]
+  },
+  "freshArgs": ["--new-project", "--add-dir", "{cwd}"],
+  "resumeArgs": ["--conversation", "{sessionId}"],
+  "logArgs": ["--log-file", "{logFile}"],
+  "lastMessageArgs": null,
+  "prompt": {
+    "via": "arg",
+    "args": ["--print={prompt}"]
+  },
+  "env": {},
+  "activity": {
+    "ignoreLogPatterns": [
+      "^I\\d{4}\\s+\\d{2}:\\d{2}:\\d{2}\\.\\d+\\s+\\d+\\s+[^\\]\\s]+:\\d+\\]\\s+URL:\\s+https?://\\S+/v1internal:fetchAvailableModels(?:\\?\\S*)?(?:\\s+(?:Trace|ResponseID):\\s+\\S+)*\\s*$",
+      "^I\\d{4}\\s+\\d{2}:\\d{2}:\\d{2}\\.\\d+\\s+\\d+\\s+[^\\]\\s]+:\\d+\\]\\s+URL:\\s+https?://\\S+/v1internal:loadCodeAssist(?:\\?\\S*)?(?:\\s+(?:Trace|ResponseID):\\s+\\S+)*\\s*$",
+      "^I\\d{4}\\s+\\d{2}:\\d{2}:\\d{2}\\.\\d+\\s+\\d+\\s+[^\\]\\s]+:\\d+\\]\\s+token refreshed, new expiry=.+$"
+    ]
+  },
+  "output": {
+    "format": "text",
+    "messages": [],
+    "messageJoin": "concat",
+    "sessionId": {
+      "from": "log",
+      "pattern": "(?:Print mode: conversation=|Created conversation )([0-9a-f-]+)"
+    },
+    "failure": [
+      {
+        "stream": "stderr",
+        "pattern": "no output produced\\s+[—-]\\s+a tool required the \"([^\"]+)\" permission that headless\\s+mode cannot prompt for, so it was auto-denied",
+        "status": "failed",
+        "reason": "permission_denied"
+      }
+    ]
+  }
+}

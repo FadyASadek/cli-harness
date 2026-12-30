@@ -1,0 +1,21 @@
+{
+  "schema": "cli-harness.preset.v1",
+  "id": "gemini",
+  "displayName": "Gemini (Antigravity CLI)",
+  "note": "Model names age quickly and are examples only. Update tiers in config.json to match models enabled on your account.",
+  "worker": "agy",
+  "tiers": {
+    "strong": {
+      "model": "gemini-4-neon-xhigh"
+    },
+    "standard": {
+      "model": "gemini-helium-xhigh"
+    },
+    "reviewer": {
+      "model": "gemini-4-carbon-high"
+    },
+    "fast": {
+      "model": "gemini-helium-low"
+    }
+  }
+}
