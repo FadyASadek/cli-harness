@@ -1,0 +1,25 @@
+{
+  "schema": "cli-harness.preset.v1",
+  "id": "openai",
+  "displayName": "OpenAI (Codex CLI)",
+  "note": "Model names age quickly and are not invented here. Leaving model as null uses your Codex CLI default; fill in current model IDs from your account to pin individual tiers.",
+  "worker": "codex",
+  "tiers": {
+    "strong": {
+      "model": null,
+      "note": "Fill in your strongest available OpenAI/Codex model ID, or keep null to use the Codex CLI default."
+    },
+    "standard": {
+      "model": null,
+      "note": "Fill in your daily-driver OpenAI/Codex model ID, or keep null to use the Codex CLI default."
+    },
+    "reviewer": {
+      "model": null,
+      "note": "Fill in your preferred review OpenAI/Codex model ID, or keep null to use the Codex CLI default."
+    },
+    "fast": {
+      "model": null,
+      "note": "Fill in a fast/lightweight OpenAI/Codex model ID, or keep null to use the Codex CLI default."
+    }
+  }
+}

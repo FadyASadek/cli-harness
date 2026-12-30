@@ -1,0 +1,25 @@
+{
+  "schema": "cli-harness.preset.v1",
+  "id": "local",
+  "displayName": "Local Models (OpenCode or Custom Worker)",
+  "note": "Model names age quickly and depend on what you serve locally (Ollama, LM Studio, llama.cpp, vLLM). Leaving model as null uses the worker default; fill in your local provider/model IDs or point worker at a custom driver under ~/.cli-harness/workers/.",
+  "worker": "opencode",
+  "tiers": {
+    "strong": {
+      "model": null,
+      "note": "Fill in your largest local provider/model ID, or keep null for the worker default."
+    },
+    "standard": {
+      "model": null,
+      "note": "Fill in your primary local coding provider/model ID, or keep null for the worker default."
+    },
+    "reviewer": {
+      "model": null,
+      "note": "Fill in your local review provider/model ID, or keep null for the worker default."
+    },
+    "fast": {
+      "model": null,
+      "note": "Fill in a small, low-latency local provider/model ID, or keep null for the worker default."
+    }
+  }
+}

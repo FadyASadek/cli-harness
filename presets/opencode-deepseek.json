@@ -1,0 +1,21 @@
+{
+  "schema": "cli-harness.preset.v1",
+  "id": "opencode-deepseek",
+  "displayName": "OpenCode (DeepSeek / GLM)",
+  "note": "Model names age quickly and are examples only. Update tiers in config.json to match models enabled in your OpenCode setup.",
+  "worker": "opencode",
+  "tiers": {
+    "strong": {
+      "model": "opencode/deepseek-v4.1-flash-free#max"
+    },
+    "standard": {
+      "model": "opencode/glm-5.3-flash-free#max"
+    },
+    "reviewer": {
+      "model": "opencode/deepseek-v4.1-flash-free#max"
+    },
+    "fast": {
+      "model": "opencode/glm-5.3-flash-free#max"
+    }
+  }
+}

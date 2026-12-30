@@ -1,0 +1,31 @@
+{
+  "schema": "cli-harness.config.v1",
+  "note": "Example configuration. Model names age quickly; adjust worker and tier models to match your installed CLI.",
+  "orchestrators": [
+    "claude-code"
+  ],
+  "worker": "opencode",
+  "tiers": {
+    "strong": {
+      "model": "opencode/deepseek-v4.1-flash-free#max"
+    },
+    "standard": {
+      "model": "opencode/glm-5.3-flash-free#max"
+    },
+    "reviewer": {
+      "model": "opencode/deepseek-v4.1-flash-free#max"
+    },
+    "fast": {
+      "model": "opencode/glm-5.3-flash-free#max"
+    }
+  },
+  "watchdog": {
+    "stallMinutes": 20,
+    "longRunMinutes": 90
+  },
+  "board": {
+    "port": 4545,
+    "statusDirs": [],
+    "language": "en"
+  }
+}
