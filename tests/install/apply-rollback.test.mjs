@@ -10,6 +10,7 @@ import { applyInstallPlan } from "../../lib/install/apply.mjs";
 import { parseBlock } from "../../lib/install/block.mjs";
 import { loadManifest } from "../../lib/install/manifest.mjs";
 import { planInstall } from "../../lib/install/plan.mjs";
+import { findInterruptedRuns, undoInterruptedRuns } from "../../lib/install/recovery.mjs";
 import { loadCatalog } from "../../lib/install/sources.mjs";
 import {
   assertSnapshotsEqual,
@@ -369,7 +370,7 @@ describe("lib/install/apply.mjs transactional apply, journal, backup, and rollba
     }
   });
 
-  it("stops the installed board via board-cli stop before replacing app/ and aborts if stop fails", () => {
+  it("stops the board with the installer's own board-cli before replacing app/ and aborts if stop fails", () => {
     const ws = makeWorkspace();
     const stopLog = path.join(ws.root, "board-stops.log");
     const envWithLog = { ...ws.env, FIXTURE_BOARD_STOP_LOG: stopLog };
@@ -388,24 +389,23 @@ describe("lib/install/apply.mjs transactional apply, journal, backup, and rollba
       workerId: "claude",
     };
 
-    // Fresh install has no installed board-cli yet -> stop not invoked.
+    // A fresh install has no app folder yet, so there is no board to stop.
     const planV1 = planInstall({ sourceRoot: sourceV1, env: envWithLog, selections, flags: {}, catalog: catalogV1 });
     const resV1 = applyInstallPlan({ plan: planV1, env: envWithLog });
     assert.equal(resV1.boardStopped, false);
     assert.equal(fs.existsSync(stopLog), false);
 
-    // Upgrade replaces app/ -> invokes installed board-cli stop first.
+    // An upgrade stops the board before it replaces app/.
     const planV2 = planInstall({ sourceRoot: sourceV2, env: envWithLog, selections, flags: {}, catalog: catalogV2 });
     const resV2 = applyInstallPlan({ plan: planV2, env: envWithLog });
     assert.equal(resV2.boardStopped, true);
     assert.equal(fs.readFileSync(stopLog, "utf8").trim(), ws.homeDir);
 
-    // If installed board-cli stop fails, upgrade must abort without modifying anything.
-    const installedBoardCli = path.join(harnessPaths(ws.env).app, "live-board", "board-cli.mjs");
-    fs.writeFileSync(installedBoardCli, 'process.stderr.write("stop refused\\n"); process.exit(1);\n', "utf8");
+    // A damaged installed copy must not matter; a board that cannot be stopped aborts before any change.
+    fs.writeFileSync(path.join(harnessPaths(ws.env).app, "live-board", "board-cli.mjs"), "broken(", "utf8");
     const sourceV3 = createFixtureSourceTree(ws.root, {
       version: "0.3.0",
-      extraFiles: { "bin/relay.mjs": '#!/usr/bin/env node\nconsole.log("v3");\n' },
+      boardCliScript: 'process.stderr.write("stop refused\\n"); process.exit(1);\n',
     });
     const catalogV3 = loadCatalog(sourceV3, envWithLog);
     const beforeFailedStop = snapshotDir(ws.homeDir);
@@ -415,5 +415,136 @@ describe("lib/install/apply.mjs transactional apply, journal, backup, and rollba
       (err) => err?.code === "ERR_BOARD_STOP_FAILED",
     );
     assertSnapshotsEqual(snapshotDir(ws.homeDir), beforeFailedStop);
+  });
+
+  it("refuses with ERR_TARGET_CHANGED when CLAUDE.md is edited between plan and apply", () => {
+    const ws = makeWorkspace();
+    const sourceRoot = createFixtureSourceTree(ws.root, { compact: true });
+    const catalog = loadCatalog(sourceRoot, ws.env);
+
+    const claudeMd = path.join(ws.homeDir, ".claude", "CLAUDE.md");
+    fs.mkdirSync(path.dirname(claudeMd), { recursive: true });
+    fs.writeFileSync(claudeMd, "# Before plan\n", "utf8");
+
+    const plan = planInstall({
+      sourceRoot,
+      env: ws.env,
+      selections: {
+        orchestrators: ["claude-code"],
+        genericFile: null,
+        preset: catalog.presetById.get("anthropic"),
+        workerId: "claude",
+      },
+      flags: {},
+      catalog,
+    });
+
+    const userBytes = Buffer.from("# Edited after plan\n", "utf8");
+    fs.writeFileSync(claudeMd, userBytes);
+    const beforeApply = snapshotDir(ws.homeDir);
+
+    assert.throws(
+      () => applyInstallPlan({ plan, env: ws.env }),
+      (err) => err?.code === "ERR_TARGET_CHANGED",
+    );
+    assert.deepEqual(fs.readFileSync(claudeMd), userBytes);
+    assertSnapshotsEqual(snapshotDir(ws.homeDir), beforeApply);
+  });
+
+  it("refuses with ERR_TARGET_CHANGED when CLAUDE.md is created after being planned as create", () => {
+    const ws = makeWorkspace();
+    const sourceRoot = createFixtureSourceTree(ws.root, { compact: true });
+    const catalog = loadCatalog(sourceRoot, ws.env);
+
+    const plan = planInstall({
+      sourceRoot,
+      env: ws.env,
+      selections: {
+        orchestrators: ["claude-code"],
+        genericFile: null,
+        preset: catalog.presetById.get("anthropic"),
+        workerId: "claude",
+      },
+      flags: {},
+      catalog,
+    });
+
+    const claudeMd = path.join(ws.homeDir, ".claude", "CLAUDE.md");
+    const userBytes = Buffer.from("# User created before apply\n", "utf8");
+    fs.mkdirSync(path.dirname(claudeMd), { recursive: true });
+    fs.writeFileSync(claudeMd, userBytes);
+    const beforeApply = snapshotDir(ws.homeDir);
+
+    assert.throws(
+      () => applyInstallPlan({ plan, env: ws.env }),
+      (err) => err?.code === "ERR_TARGET_CHANGED",
+    );
+    assert.deepEqual(fs.readFileSync(claudeMd), userBytes);
+    assertSnapshotsEqual(snapshotDir(ws.homeDir), beforeApply);
+  });
+
+  it("keeps backups and journal.json with err.rollbackErrors on failed restore, and later undoInterruptedRuns restores all", () => {
+    const ws = makeWorkspace();
+    const paths = harnessPaths(ws.env);
+    const sourceRoot = createFixtureSourceTree(ws.root, { compact: true });
+    const catalog = loadCatalog(sourceRoot, ws.env);
+
+    const claudeMd = path.join(ws.homeDir, ".claude", "CLAUDE.md");
+    const originalBytes = Buffer.from("# Original user rules\n", "utf8");
+    fs.mkdirSync(path.dirname(claudeMd), { recursive: true });
+    fs.writeFileSync(claudeMd, originalBytes);
+    const before = snapshotDir(ws.homeDir);
+
+    const plan = planInstall({
+      sourceRoot,
+      env: ws.env,
+      selections: {
+        orchestrators: ["claude-code"],
+        genericFile: null,
+        preset: catalog.presetById.get("anthropic"),
+        workerId: "claude",
+      },
+      flags: {},
+      catalog,
+    });
+
+    let caught = null;
+    try {
+      applyInstallPlan({
+        plan,
+        env: ws.env,
+        onWriteStep(step) {
+          if (step.phase === "manifest") {
+            // Replace the already updated target with a non-empty folder so atomic rename fails on every OS and privilege level.
+            fs.unlinkSync(claudeMd);
+            fs.mkdirSync(claudeMd);
+            fs.writeFileSync(path.join(claudeMd, "blocker.txt"), "obstacle\n", "utf8");
+            const err = new Error("injected failure after target became a directory");
+            err.code = "ERR_INJECTED";
+            throw err;
+          }
+        },
+      });
+    } catch (err) {
+      caught = err;
+    }
+
+    assert.ok(caught, "applyInstallPlan must throw");
+    assert.equal(caught.code, "ERR_INJECTED");
+    assert.ok(Array.isArray(caught.rollbackErrors) && caught.rollbackErrors.length >= 1);
+    assert.ok(caught.backupDir && fs.existsSync(caught.backupDir));
+    assert.equal(fs.existsSync(path.join(caught.backupDir, "journal.json")), true);
+
+    const backupFilesDir = path.join(caught.backupDir, "files");
+    const backupFiles = fs.readdirSync(backupFilesDir);
+    assert.equal(backupFiles.length, 1);
+    assert.deepEqual(fs.readFileSync(path.join(backupFilesDir, backupFiles[0])), originalBytes);
+    assert.equal(findInterruptedRuns(paths).length, 1);
+
+    fs.rmSync(claudeMd, { recursive: true, force: true });
+    const kept = undoInterruptedRuns({ paths, env: ws.env });
+    assert.deepEqual(kept, []);
+    assert.deepEqual(findInterruptedRuns(paths), []);
+    assertSnapshotsEqual(snapshotDir(ws.homeDir), before);
   });
 });

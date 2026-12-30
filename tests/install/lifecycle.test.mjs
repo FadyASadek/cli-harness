@@ -269,7 +269,7 @@ describe("lib/install/uninstall.mjs byte-exact restore, safety, and rollback", (
 
     // Uninstall without --force-config: preserves config.json, restores CLAUDE.md byte-for-byte, deletes empty created files.
     const uninstallPlan = planUninstall({ env, flags: {} });
-    const uninstallOutcome = applyUninstallPlan({ plan: uninstallPlan, env });
+    const uninstallOutcome = applyUninstallPlan({ plan: uninstallPlan, env, sourceRoot });
 
     assert.equal(uninstallOutcome.changed, true);
     assert.equal(uninstallOutcome.boardStopped, true);

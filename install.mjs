@@ -19,6 +19,7 @@ import {
   validateExplicitChoices,
 } from "./lib/install/plan.mjs";
 import { createPromptSession } from "./lib/install/prompt.mjs";
+import { findInterruptedRuns, undoInterruptedRuns } from "./lib/install/recovery.mjs";
 import { DEFAULT_SOURCE_ROOT, loadCatalog, verifySourceTree } from "./lib/install/sources.mjs";
 import { formatInstallSummary, formatUninstallSummary } from "./lib/install/summary.mjs";
 import { applyUninstallPlan, planUninstall } from "./lib/install/uninstall.mjs";
@@ -78,10 +79,35 @@ function assertNonInteractiveChoices(selections, args) {
   }
 }
 
-async function runUninstallFlow({ args, env, isTTY, stdin, stdout, onWriteStep }) {
+async function settleInterruptedRuns({ args, env, isTTY, stdin, stdout }) {
+  const paths = harnessPaths(env);
+  if (findInterruptedRuns(paths).length === 0) return true;
+  stdout.write("An earlier run of the installer was interrupted before it finished.\n");
+  if (args.dryRun || (!isTTY && !args.yes)) return true;
+
+  if (!args.yes) {
+    const promptSession = createPromptSession({ stdin, stdout });
+    try {
+      if (!(await promptSession.confirm("Undo its partial changes first?"))) {
+        stdout.write("Cancelled. No changes were made.\n");
+        return false;
+      }
+    } finally {
+      promptSession.close();
+    }
+  }
+  for (const { realPath, backupDir } of undoInterruptedRuns({ paths, env })) {
+    stdout.write(`Kept ${realPath}: it changed after the interruption. The earlier version is in ${backupDir}.\n`);
+  }
+  stdout.write("Its partial changes were undone.\n");
+  return true;
+}
+
+async function runUninstallFlow({ args, env, sourceRoot, isTTY, stdin, stdout, onWriteStep }) {
   if (!isTTY && !args.dryRun && !args.yes) {
     throw makeUsageError("Non-interactive --uninstall requires --yes (or use --dry-run to preview).");
   }
+  if (!(await settleInterruptedRuns({ args, env, isTTY, stdin, stdout }))) return 0;
 
   const plan = planUninstall({ env, flags: args });
   if (!plan.installed) {
@@ -107,7 +133,7 @@ async function runUninstallFlow({ args, env, isTTY, stdin, stdout, onWriteStep }
     }
   }
 
-  const outcome = applyUninstallPlan({ plan, env, onWriteStep });
+  const outcome = applyUninstallPlan({ plan, env, sourceRoot, onWriteStep });
   stdout.write(formatUninstallSummary({ outcome, installScriptPath: INSTALL_SCRIPT_PATH, homeArg: args.home }));
   return 0;
 }
@@ -144,6 +170,7 @@ async function confirmInteractiveApply({ plan, args, isTTY, promptSession, stdou
 async function runInstallFlow({ args, env, sourceRoot, isTTY, stdin, stdout, onWriteStep }) {
   validateCatalogSelectionsIfAvailable(args, sourceRoot, env);
   verifySourceTree(sourceRoot);
+  if (!(await settleInterruptedRuns({ args, env, isTTY, stdin, stdout }))) return 0;
 
   const catalog = loadCatalog(sourceRoot, env);
   const paths = harnessPaths(env);
@@ -184,7 +211,6 @@ async function runInstallFlow({ args, env, sourceRoot, isTTY, stdin, stdout, onW
     stdout.write(
       formatInstallSummary({
         outcome,
-        paths,
         installScriptPath: INSTALL_SCRIPT_PATH,
         homeArg: args.home,
       }),
@@ -219,12 +245,16 @@ export async function runCli(argv = process.argv.slice(2), options = {}) {
       return await runCheckFlow({ args, env, sourceRoot, stdout });
     }
     if (args.uninstall) {
-      return await runUninstallFlow({ args, env, isTTY, stdin, stdout, onWriteStep });
+      return await runUninstallFlow({ args, env, sourceRoot, isTTY, stdin, stdout, onWriteStep });
     }
     return await runInstallFlow({ args, env, sourceRoot, isTTY, stdin, stdout, onWriteStep });
   } catch (err) {
     const exitCode = typeof err?.exitCode === "number" ? err.exitCode : 1;
     stderr.write(`Error: ${err?.message ?? String(err)}\n`);
+    if (err?.rollbackErrors) {
+      stderr.write(`Some files could not be restored: ${err.rollbackErrors.map((cause) => cause.message).join("; ")}\n`);
+      stderr.write(`Their backups are in ${err.backupDir}. Run the installer again to finish the undo.\n`);
+    }
     return exitCode;
   }
 }
