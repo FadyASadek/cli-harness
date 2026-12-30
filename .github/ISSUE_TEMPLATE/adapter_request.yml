@@ -1,0 +1,29 @@
+name: Adapter request
+description: Support for another orchestrator or worker CLI
+labels: [adapter]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Tool and link
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Role
+      options: [Worker (does the brief), Orchestrator (plans and reviews), Both]
+    validations:
+      required: true
+  - type: textarea
+    id: flags
+    attributes:
+      label: Non-interactive use
+      description: The command, how it takes a prompt (stdin or argument), its model flag, and its read-only and resume options.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Sample output
+      description: A short sample with private data removed. It shows where the final message and the session ID are.
