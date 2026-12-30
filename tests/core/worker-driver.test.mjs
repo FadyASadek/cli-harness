@@ -123,7 +123,10 @@ describe("lib/worker-driver.mjs bundled drivers, custom loading, and validation"
         messages: [{ path: "", where: { bad: {} }, extra: 1 }],
         messageJoin: "first",
         sessionId: { from: "network", pattern: "[bad" },
-        failure: [{ stream: "none", status: "unknown", reason: "", pattern: "(" }],
+        failure: [
+          { stream: "none", status: "unknown", reason: "", pattern: "(" },
+          { stream: "stderr", status: "failed", reason: "x", pattern: "x", where: { type: "error" } },
+        ],
         extra: 1,
       },
     };
@@ -162,6 +165,8 @@ describe("lib/worker-driver.mjs bundled drivers, custom loading, and validation"
       "output.failure[0].status",
       "output.failure[0].reason",
       "output.failure[0].pattern",
+      "output.failure[1]",
+      "output.failure[1].where",
       "output.extra",
     ];
     for (const expectedPath of expectedPaths) {
