@@ -1,0 +1,11 @@
+# Allow Codex to run the installed CLi-Harness relay and live board CLI outside the sandbox.
+prefix_rule(
+    pattern = [
+        ["node", "node.exe"],
+        [
+            "{{relayPath}}",
+            "{{boardCliPath}}",
+        ],
+    ],
+    decision = "allow",
+)

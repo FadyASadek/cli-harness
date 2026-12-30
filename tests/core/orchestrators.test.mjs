@@ -41,6 +41,40 @@ describe("lib/orchestrators.mjs adapters, priority detection, and nested worker 
     assert.equal(byId.get("generic").badge.label, "Custom");
   });
 
+  it("loads and validates orchestrator adapters from a custom directory", () => {
+    const tmpDir = makeTempUserHome();
+    const env = { CLI_HARNESS_TEST: "1" };
+    const customDir = path.join(tmpDir, "orchestrators");
+    writeFileAtomic(
+      path.join(customDir, "acme-agent", "adapter.json"),
+      `${JSON.stringify({
+        schema: "cli-harness.orchestrator.v1",
+        id: "acme-agent",
+        displayName: "Acme Agent",
+        badge: { label: "Acme", color: "#123456" },
+        instructionFile: "{userHome}/.acme/AGENT.md",
+        skillsDir: null,
+        ruleBlocks: [],
+        sessionEnv: ["ACME_SESSION_ID"],
+        sessionEnvPriority: 5,
+        nestedWorkerCheck: null,
+        maxBytes: 4096,
+      })}\n`,
+      { env },
+    );
+
+    const loaded = loadOrchestrators(customDir);
+    assert.deepEqual(loaded.map((entry) => entry.id), ["acme-agent"]);
+    assert.equal(loaded[0].maxBytes, 4096);
+
+    writeFileAtomic(
+      path.join(customDir, "bad-agent", "adapter.json"),
+      `${JSON.stringify({ schema: "cli-harness.orchestrator.v1", id: "mismatch" })}\n`,
+      { env },
+    );
+    assert.throws(() => loadOrchestrators(customDir), /id must match directory/);
+  });
+
   it("detects sessions strictly by adapter priority (codex > claude-code > opencode)", () => {
     const adapters = loadOrchestrators();
 
