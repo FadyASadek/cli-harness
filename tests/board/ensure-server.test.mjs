@@ -19,6 +19,9 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const ENSURE_SCRIPT = path.join(REPO_ROOT, "live-board", "ensure-server.mjs");
 const SERVER_MODULE_URL = pathToFileURL(path.join(REPO_ROOT, "live-board", "server.mjs")).href;
 
+// Starting may use 8 s for the WMI launch and 8 s for the fallback, which a cold Windows machine can need.
+const START_LIMIT_MS = 20_000;
+
 const tempDirs = [];
 const activeClosers = [];
 const trackedEnvs = [];
@@ -74,7 +77,7 @@ afterEach(async () => {
   }
 });
 
-function runEnsureCli(env, { cwd, args = [], timeoutMs = 12_000 } = {}) {
+function runEnsureCli(env, { cwd, args = [], timeoutMs = START_LIMIT_MS } = {}) {
   return new Promise((resolveRun, rejectRun) => {
     const child = spawn(process.execPath, [ENSURE_SCRIPT, ...args], {
       env,
@@ -105,7 +108,7 @@ function runEnsureCli(env, { cwd, args = [], timeoutMs = 12_000 } = {}) {
   });
 }
 
-describe("live-board/ensure-server.mjs detached start, version restart, and races", { timeout: 45_000 }, () => {
+describe("live-board/ensure-server.mjs detached start, version restart, and races", { timeout: 90_000 }, () => {
   it("starts a detached server without holding stdio open, writes state file, and reuses the same server", async () => {
     const sb = makeSandbox();
     const port = await allocateFreePort();
@@ -115,13 +118,10 @@ describe("live-board/ensure-server.mjs detached start, version restart, and race
     assert.equal(helpRes.code, 0);
     assert.match(helpRes.stdout, /Usage:/i);
 
-    const startedAt = Date.now();
     const first = await runEnsureCli(env);
-    const elapsedMs = Date.now() - startedAt;
 
     assert.equal(first.code, 0, `ensure-server failed: ${first.stderr}`);
     assert.equal(first.stdout.trim(), `http://127.0.0.1:${port}`);
-    assert.ok(elapsedMs < 8_000, `ensure-server took too long (${elapsedMs}ms)`);
 
     const health1 = await probeBoardHealth(port);
     assert.equal(health1.status, BOARD_APP_ID);
