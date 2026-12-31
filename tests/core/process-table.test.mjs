@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { describe, it } from "node:test";
 
 import {
@@ -11,6 +13,7 @@ import {
   sameProcess,
   terminateTree,
 } from "../../lib/process-table.mjs";
+import { querySingleProcess } from "../../live-board/lib/server-state.mjs";
 
 function buildProcMap(entries) {
   const map = new Map();
@@ -286,6 +289,23 @@ describe("lib/process-table.mjs identity, descendants, proof-gated termination, 
     });
     assert.equal(selfRes.refused, true);
     assert.equal(selfRes.reason, "self_protected");
+  });
+
+  it("reads the process list while a command line contains bullets, curly quotes, arrows, or Arabic", async () => {
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30_000)", "\u2022 \u201cbrief\u201d \u2192 \u0646\u0635"], {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    await once(child, "spawn");
+    try {
+      const [all, single] = await Promise.all([queryProcesses({ fresh: true }), querySingleProcess(child.pid)]);
+
+      assert.ok(all instanceof Map, "one command line must not make the whole list unreadable");
+      assert.equal(sameProcess(all.get(child.pid), single), true);
+      assert.match(all.get(child.pid).commandLine, /brief/);
+    } finally {
+      child.kill("SIGKILL");
+    }
   });
 
   it("queries the live OS process table including current Node process and produces stable hostId", async () => {

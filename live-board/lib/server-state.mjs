@@ -9,6 +9,7 @@ import {
   parseLinuxStat,
   parsePs,
   sameProcess,
+  windowsProcessQuery,
 } from "../../lib/process-table.mjs";
 import { isPidAlive } from "./lock-file.mjs";
 import { BOARD_APP_ID, probeBoardHealth } from "./server-health.mjs";
@@ -62,19 +63,13 @@ function queryLinuxSingleProcess(pid) {
 }
 
 async function queryWindowsSingleProcess(pid) {
-  // No .NET constructors so this runs cleanly under PowerShell Constrained Language Mode.
-  const command =
-    `Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" ` +
-    "-Property ProcessId,ParentProcessId,Name,CreationDate,WorkingSetSize,CommandLine | " +
-    "Select-Object ProcessId,ParentProcessId,Name,CreationDate,WorkingSetSize,CommandLine | " +
-    "ConvertTo-Json -Compress -Depth 2";
   const stdout = await execText("powershell.exe", [
     "-NoProfile",
     "-NonInteractive",
     "-WindowStyle",
     "Hidden",
     "-Command",
-    command,
+    windowsProcessQuery(`-Filter "ProcessId = ${pid}"`),
   ]);
   if (!stdout) return null;
   return parseCimJson(stdout)?.get(pid) ?? null;

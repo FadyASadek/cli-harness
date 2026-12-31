@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { afterEach, describe, it } from "node:test";
 
+import { queryProcesses } from "../../lib/process-table.mjs";
 import { createTrackedProcesses } from "./tracked-processes.mjs";
 
 const spawnedChildren = [];
@@ -52,12 +53,21 @@ afterEach(async () => {
 describe("tests/helpers/tracked-processes.mjs", () => {
   it("kills a live process tracked after it started using the real process table", async () => {
     const child = spawnSleeper();
-    const tracked = createTrackedProcesses();
+    let processes = null;
+    const tracked = createTrackedProcesses({
+      query: async (options) => {
+        processes = await queryProcesses(options);
+        return processes;
+      },
+    });
+    const trackedAt = Date.now();
     tracked.track(child.pid);
 
     await tracked.killAll();
 
-    assert.equal(await waitForExit(child), true, "tracked live process must be killed");
+    assert.ok(processes instanceof Map, "the process query must succeed");
+    const startOffsetMs = processes.get(child.pid)?.createdAt - trackedAt;
+    assert.equal(await waitForExit(child), true, `tracked live process must be killed (started ${startOffsetMs} ms after tracking)`);
     assert.equal(isPidAlive(child.pid), false);
   });
 
