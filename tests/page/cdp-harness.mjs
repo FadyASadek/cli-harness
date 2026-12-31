@@ -136,6 +136,9 @@ class CdpConnection {
   }
 }
 
+// The first start on a fresh CI machine reads the whole browser from a cold disk.
+const BROWSER_START_LIMIT_MS = 60_000;
+
 export async function launchHeadlessBrowser() {
   const executable = findBrowserExecutable();
   if (!executable) return null;
@@ -175,7 +178,7 @@ export async function launchHeadlessBrowser() {
     if (match) wsUrl = match[1];
   });
 
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + BROWSER_START_LIMIT_MS;
   const activePortFile = join(userDataDir, "DevToolsActivePort");
   while (!wsUrl && Date.now() < deadline) {
     if (proc.exitCode !== null) {
