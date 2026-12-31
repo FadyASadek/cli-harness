@@ -766,6 +766,163 @@ describe("lib/run-records.mjs records without a start ID", () => {
   }
 });
 
+describe("lib/run-records.mjs kill settling", () => {
+  const baseTime = 1_800_000_000_000;
+  const missingSince = baseTime + 5_000;
+  const sweepNow = baseTime + 12_000;
+  const relayPid = 51_001;
+  const workerPid = 52_001;
+  const lateChildPid = 52_004;
+  const workerStartId = baseTime + 100;
+  const worker = {
+    pid: workerPid,
+    parentPid: relayPid,
+    startId: workerStartId,
+    createdAt: workerStartId,
+  };
+  const reusedOccupant = {
+    pid: workerPid,
+    parentPid: 1,
+    name: "unrelated-service",
+    startId: workerStartId + 500,
+    createdAt: workerStartId + 500,
+  };
+
+  async function runSettlingSweep({ runId, postKillMap }) {
+    const { env } = makeTempEnv();
+    createRun(
+      {
+        runId,
+        relayPid,
+        relayStartId: baseTime,
+        workerPid,
+        workerStartId,
+        startedAt: baseTime,
+        relayMissingSince: missingSince,
+      },
+      env,
+    );
+
+    const killed = [];
+    const terminated = new Set();
+    let postKillStep = 0;
+
+    const startedAt = performance.now();
+    const result = await sweepRuns({
+      env,
+      query: async () => {
+        if (!terminated.has(workerPid)) return makeProcMap([worker]);
+        postKillStep += 1;
+        return postKillMap(postKillStep, terminated);
+      },
+      terminate: async (pid) => {
+        killed.push(pid);
+        terminated.add(pid);
+      },
+      now: sweepNow,
+      confirmMs: 1_000,
+      platform: "linux",
+      readEnviron: () => null,
+    });
+    const elapsedMs = performance.now() - startedAt;
+
+    return { result, disk: readDiskRecord(env, runId), killed, elapsedMs };
+  }
+
+  const snapshotScenarios = [
+    {
+      label: "ends the orphan once a dying worker disappears after several post-kill queries",
+      runId: "settle-disappears",
+      snapshots: [[worker], [worker], [worker], []],
+      expectedResult: { ended: 1, exited: 0, refused: 0 },
+      expectedStatus: "orphan_ended",
+      expectedRefused: false,
+      expectedFinishedAt: sweepNow,
+      expectedMissingSince: null,
+    },
+    {
+      label: "leaves the run running without refusal when a post-kill query returns null during settling",
+      runId: "settle-query-null",
+      snapshots: [[worker], null],
+      expectedResult: { ended: 0, exited: 0, refused: 0 },
+      expectedStatus: "running",
+      expectedRefused: false,
+      expectedFinishedAt: null,
+      expectedMissingSince: missingSince,
+    },
+    {
+      label: "treats PID reuse with a different startId during settling as ended without terminating the new occupant",
+      runId: "settle-pid-reused",
+      snapshots: [[worker], [worker], [reusedOccupant]],
+      expectedResult: { ended: 1, exited: 0, refused: 0 },
+      expectedStatus: "orphan_ended",
+      expectedRefused: false,
+      expectedFinishedAt: sweepNow,
+      expectedMissingSince: null,
+    },
+  ];
+
+  for (const scenario of snapshotScenarios) {
+    it(scenario.label, async () => {
+      const { result, disk, killed } = await runSettlingSweep({
+        runId: scenario.runId,
+        postKillMap: (step) => {
+          const snapshot = scenario.snapshots[Math.min(step - 1, scenario.snapshots.length - 1)];
+          return snapshot === null ? null : makeProcMap(snapshot);
+        },
+      });
+
+      assert.deepEqual(result, scenario.expectedResult);
+      assert.equal(disk.status, scenario.expectedStatus);
+      assert.equal(disk.terminateRefused, scenario.expectedRefused);
+      assert.equal(disk.finishedAt, scenario.expectedFinishedAt);
+      assert.equal(disk.relayMissingSince, scenario.expectedMissingSince);
+      assert.deepEqual(killed, [workerPid]);
+    });
+  }
+
+  it("terminates a late child seen while the dying worker is still listed before reparenting to PID 1", async () => {
+    const lateChild = {
+      pid: lateChildPid,
+      parentPid: workerPid,
+      name: "late-helper",
+      startId: workerStartId + 100,
+      createdAt: workerStartId + 100,
+    };
+
+    const { result, disk, killed } = await runSettlingSweep({
+      runId: "settle-late-child",
+      postKillMap: (step, terminated) => {
+        if (step === 1) return makeProcMap([worker]);
+        if (step === 2) return makeProcMap([worker, lateChild]);
+        return terminated.has(lateChildPid) ? makeProcMap([]) : makeProcMap([{ ...lateChild, parentPid: 1 }]);
+      },
+    });
+
+    assert.deepEqual(result, { ended: 1, exited: 0, refused: 0 });
+    assert.equal(disk.status, "orphan_ended");
+    assert.equal(disk.terminateRefused, false);
+    assert.equal(disk.finishedAt, sweepNow);
+    assert.equal(disk.relayMissingSince, null);
+    assert.deepEqual(killed, [workerPid, lateChildPid]);
+  });
+
+  it("marks terminateRefused in bounded time when a killed worker never disappears", async () => {
+    const { result, disk, killed, elapsedMs } = await runSettlingSweep({
+      runId: "settle-never-exits",
+      postKillMap: () => makeProcMap([worker]),
+    });
+
+    assert.deepEqual(result, { ended: 0, exited: 0, refused: 1 });
+    assert.equal(disk.status, "running");
+    assert.equal(disk.terminateRefused, true);
+    assert.equal(disk.finishedAt, null);
+    assert.equal(disk.relayMissingSince, missingSince);
+    assert.deepEqual(killed, [workerPid]);
+    assert.ok(elapsedMs < 10_000, `expected sweep to settle within 10s, took ${Math.round(elapsedMs)}ms`);
+  });
+});
+
 describe("lib/run-records.mjs pruneRuns", () => {
   it("removes a foreign host's running record only after 7 silent days", () => {
     const { env } = makeTempEnv();
