@@ -15,6 +15,7 @@ import {
   pruneRuns,
   sweepRuns,
 } from "../../lib/run-records.mjs";
+import { createTrackedProcesses } from "../helpers/tracked-processes.mjs";
 
 const MOCK_WORKER_PATH = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -23,7 +24,7 @@ const MOCK_WORKER_PATH = path.resolve(
   "mock-worker.mjs",
 );
 const tempDirs = [];
-const spawnedPids = [];
+const trackedProcesses = createTrackedProcesses();
 
 function makeTempEnv() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cli-harness-runs-"));
@@ -59,15 +60,6 @@ function readDiskRecord(env, runId) {
   return JSON.parse(fs.readFileSync(path.join(harnessPaths(env).runs, `${runId}.json`), "utf8"));
 }
 
-function killPidBestEffort(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return;
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {
-    // Already exited.
-  }
-}
-
 function isPidAlive(pid) {
   try {
     process.kill(pid, 0);
@@ -87,10 +79,8 @@ async function waitFor(fn, timeoutMs = 5_000) {
   throw new Error("Timed out waiting for condition");
 }
 
-afterEach(() => {
-  while (spawnedPids.length > 0) {
-    killPidBestEffort(spawnedPids.pop());
-  }
+afterEach(async () => {
+  await trackedProcesses.killAll();
   while (tempDirs.length > 0) {
     fs.rmSync(tempDirs.pop(), { recursive: true, force: true });
   }
@@ -693,13 +683,13 @@ describe("lib/run-records.mjs sweepRuns adversarial rules", () => {
         MOCK_WORKER_PIDS_FILE: pidsFile,
       },
     });
-    spawnedPids.push(worker.pid);
+    trackedProcesses.track(worker.pid);
 
     const pidInfo = await waitFor(() =>
       fs.existsSync(pidsFile) ? JSON.parse(fs.readFileSync(pidsFile, "utf8")) : null,
     );
     const childPid = pidInfo.childPids[0];
-    spawnedPids.push(childPid);
+    trackedProcesses.track(childPid);
 
     const snapshot = await queryProcesses({ fresh: true });
     assert.ok(snapshot instanceof Map);

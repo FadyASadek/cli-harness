@@ -21,6 +21,7 @@ import {
   runRelaySync,
   spawnRelay,
   waitFor,
+  watchPidsFile,
 } from "./helpers/relay-fixture.mjs";
 
 const WATCHDOG_WORKER_PATH = path.resolve(
@@ -49,6 +50,31 @@ function setupSandbox(prefix, { withGit = false } = {}) {
 
 function readResult(outDir) {
   return JSON.parse(fs.readFileSync(path.join(outDir, "result.json"), "utf8"));
+}
+
+function runPreloadedRelay(preloadPath, args, { env, sb, pidsFile, timeoutMs }) {
+  return new Promise((resolveRun, rejectRun) => {
+    const child = spawn(process.execPath, ["--import", pathToFileURL(preloadPath).href, RELAY_BIN, ...args], {
+      env,
+      windowsHide: true,
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    sb.trackPid(child.pid);
+    const stopWatching = watchPidsFile(sb, pidsFile);
+    let stderr = "";
+    const finish = (cb) => {
+      clearTimeout(timer);
+      stopWatching();
+      cb();
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      finish(() => rejectRun(new Error(`relay timed out after ${timeoutMs}ms: ${stderr}`)));
+    }, timeoutMs);
+    child.stderr.on("data", (chunk) => { stderr += chunk.toString("utf8"); });
+    child.on("error", (err) => finish(() => rejectRun(err)));
+    child.once("close", (status) => finish(() => resolveRun({ status, stderr })));
+  });
 }
 
 async function spawnSurvivingOrphan(sb) {
@@ -114,9 +140,9 @@ async function spawnSurvivingOrphan(sb) {
   return { runId, pids };
 }
 
-afterEach(() => {
+afterEach(async () => {
   while (sandboxes.length > 0) {
-    sandboxes.pop().cleanup();
+    await sandboxes.pop().cleanup();
   }
 });
 
@@ -310,26 +336,14 @@ describe("relay interrupt handling (SIGINT / SIGTERM)", () => {
       "utf8",
     );
 
-    const res = spawnSync(
-      process.execPath,
-      [
-        "--import",
-        pathToFileURL(preload).href,
-        RELAY_BIN,
-        "--brief",
-        briefPath,
-        "--cd",
-        sb.workDir,
-        "--out-dir",
-        sb.outDir,
-        "--stall-min",
-        "0",
-      ],
+    const res = await runPreloadedRelay(
+      preload,
+      ["--brief", briefPath, "--cd", sb.workDir, "--out-dir", sb.outDir, "--stall-min", "0"],
       {
-        encoding: "utf8",
         env: { ...sb.env, WATCHDOG_WORKER_CONFIG: JSON.stringify(cfg) },
-        windowsHide: true,
-        timeout: 20_000,
+        sb,
+        pidsFile,
+        timeoutMs: 20_000,
       },
     );
 
@@ -346,8 +360,6 @@ describe("relay interrupt handling (SIGINT / SIGTERM)", () => {
     assert.equal(typeof record.finishedAt, "number");
 
     const pids = JSON.parse(fs.readFileSync(pidsFile, "utf8"));
-    sb.trackPid(pids.pid);
-    sb.trackPid(pids.childPids[0]);
     await waitFor(() => !isPidAlive(pids.pid) && !isPidAlive(pids.childPids[0]), 5_000);
     assert.equal(isPidAlive(pids.pid), false, "worker must be dead after relay SIGTERM");
     assert.equal(isPidAlive(pids.childPids[0]), false, "SIGTERM-ignoring child must be dead after relay SIGTERM");
@@ -376,38 +388,16 @@ describe("relay interrupt handling (SIGINT / SIGTERM)", () => {
       spawnChild: { count: 1, delayMs: 30_000, holdPipes: true },
       pidsFile: pipePids,
     };
-    const pipeRes = spawnSync(
-      process.execPath,
-      [
-        "--import",
-        pathToFileURL(pipePreload).href,
-        RELAY_BIN,
-        "--brief",
-        pipeBrief,
-        "--cd",
-        sbPipe.workDir,
-        "--out-dir",
-        sbPipe.outDir,
-        "--stall-min",
-        "0",
-      ],
+    const pipeRes = await runPreloadedRelay(
+      pipePreload,
+      ["--brief", pipeBrief, "--cd", sbPipe.workDir, "--out-dir", sbPipe.outDir, "--stall-min", "0"],
       {
-        encoding: "utf8",
         env: { ...sbPipe.env, WATCHDOG_WORKER_CONFIG: JSON.stringify(pipeCfg) },
-        windowsHide: true,
-        timeout: 15_000,
+        sb: sbPipe,
+        pidsFile: pipePids,
+        timeoutMs: 15_000,
       },
     );
-    const pipeInfo = JSON.parse(fs.readFileSync(pipePids, "utf8"));
-    for (const cpid of pipeInfo.childPids) {
-      sbPipe.trackPid(cpid);
-      try {
-        process.kill(cpid, "SIGKILL");
-      } catch {
-        // Already exited.
-      }
-      await waitFor(() => !isPidAlive(cpid), 3_000);
-    }
     assert.equal(pipeRes.status, 128 + (os.constants.signals.SIGINT || 2), pipeRes.stderr);
     assert.equal(readResult(sbPipe.outDir).status, "aborted");
     assert.equal(readResult(sbPipe.outDir).signal, "SIGINT");

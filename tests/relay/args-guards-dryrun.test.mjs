@@ -32,9 +32,9 @@ function createPreparedSandbox(configOverrides = {}) {
   return { sb, briefPath };
 }
 
-afterEach(() => {
+afterEach(async () => {
   while (sandboxes.length > 0) {
-    sandboxes.pop().cleanup();
+    await sandboxes.pop().cleanup();
   }
 });
 

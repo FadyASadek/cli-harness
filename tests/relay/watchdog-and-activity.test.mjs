@@ -20,6 +20,7 @@ import {
   readRunRecords,
   spawnRelay,
   waitFor,
+  watchPidsFile,
 } from "./helpers/relay-fixture.mjs";
 
 const WATCHDOG_WORKER_PATH = path.resolve(
@@ -53,15 +54,19 @@ function setupWatchdogSandbox(prefix = "relay-m3-", { withGit = false } = {}) {
   return { sb, briefPath };
 }
 
-function runRelayAsync(args, env, sb) {
+function runRelayAsync(args, env, sb, pidsFile = null) {
   return new Promise((resolve) => {
     const child = spawnRelay(args, env);
     sb.trackPid(child.pid);
+    const stopWatching = watchPidsFile(sb, pidsFile);
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
-    child.once("close", (code, signal) => resolve({ code, signal, stdout, stderr }));
+    child.once("close", (code, signal) => {
+      stopWatching();
+      resolve({ code, signal, stdout, stderr });
+    });
   });
 }
 
@@ -69,9 +74,9 @@ function readResult(outDir) {
   return JSON.parse(fs.readFileSync(path.join(outDir, "result.json"), "utf8"));
 }
 
-afterEach(() => {
+afterEach(async () => {
   while (sandboxes.length > 0) {
-    sandboxes.pop().cleanup();
+    await sandboxes.pop().cleanup();
   }
 });
 
@@ -490,6 +495,7 @@ describe("relay end-to-end activity keep-alive, stall watchdog, hard timeout, an
         ["--brief", briefPath, "--cd", sb.workDir, "--out-dir", sb.outDir, "--stall-min", "0.025"],
         { ...sb.env, WATCHDOG_WORKER_CONFIG: JSON.stringify(cfg) },
         sb,
+        pidsFile,
       );
       assert.equal(res.code, 3, `stall kill must exit 3: ${res.stderr}`);
       const result = readResult(sb.outDir);
@@ -497,8 +503,6 @@ describe("relay end-to-end activity keep-alive, stall watchdog, hard timeout, an
       assert.equal(result.timeoutReason, "stall");
 
       const pids = JSON.parse(fs.readFileSync(pidsFile, "utf8"));
-      sb.trackPid(pids.pid);
-      for (const cpid of pids.childPids) sb.trackPid(cpid);
 
       await waitFor(
         () => !isPidAlive(pids.pid) && pids.childPids.every((cpid) => !isPidAlive(cpid)),
@@ -535,6 +539,7 @@ describe("relay end-to-end activity keep-alive, stall watchdog, hard timeout, an
         ],
         { ...sb.env, WATCHDOG_WORKER_CONFIG: JSON.stringify(cfg) },
         sb,
+        pidsFile,
       );
       assert.equal(res.code, 3, `hard timeout must exit 3: ${res.stderr}`);
       const result = readResult(sb.outDir);
@@ -547,8 +552,6 @@ describe("relay end-to-end activity keep-alive, stall watchdog, hard timeout, an
       assert.equal(record.hardTimeoutMs, 1_000);
 
       const pids = JSON.parse(fs.readFileSync(pidsFile, "utf8"));
-      sb.trackPid(pids.pid);
-      for (const cpid of pids.childPids) sb.trackPid(cpid);
 
       await waitFor(
         () => !isPidAlive(pids.pid) && pids.childPids.every((cpid) => !isPidAlive(cpid)),
@@ -588,9 +591,9 @@ describe("relay end-to-end activity keep-alive, stall watchdog, hard timeout, an
         ["--brief", briefPath, "--cd", sb.workDir, "--out-dir", sb.outDir, "--read-only", "--stall-min", "0"],
         { ...sb.env, WATCHDOG_WORKER_CONFIG: JSON.stringify(cfg) },
         sb,
+        pidsFile,
       );
       const [holderPid] = JSON.parse(fs.readFileSync(pidsFile, "utf8")).childPids;
-      sb.trackPid(holderPid);
       assert.equal(isPidAlive(holderPid), true, "the relay must finish before the process holding its output does");
       assert.equal(res.code, 0, res.stderr);
       assert.match(res.stderr, /still holds its output open/);

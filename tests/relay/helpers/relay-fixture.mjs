@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { DEFAULT_CONFIG } from "../../../lib/config.mjs";
 import { writeJsonAtomic } from "../../../lib/json-store.mjs";
 import { harnessPaths } from "../../../lib/paths.mjs";
+import { createTrackedProcesses } from "../../helpers/tracked-processes.mjs";
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const RELAY_BIN = path.join(REPO_ROOT, "bin", "relay.mjs");
@@ -128,7 +129,7 @@ export function createRelaySandbox(prefix = "cli-harness-relay-") {
     CLI_HARNESS_USER_HOME: userHomeDir,
     CLI_HARNESS_HOME: harnessHomeDir,
   };
-  const trackedPids = new Set();
+  const trackedProcesses = createTrackedProcesses();
 
   const installDriver = (driver) => {
     const filePath = path.join(harnessPaths(env).workers, `${driver.id}.json`);
@@ -166,15 +167,8 @@ export function createRelaySandbox(prefix = "cli-harness-relay-") {
     git(["commit", "-m", "chore: initial demo repo"]);
   };
 
-  const cleanup = () => {
-    for (const pid of trackedPids) {
-      try {
-        process.kill(pid, "SIGKILL");
-      } catch {
-        // Already exited.
-      }
-    }
-    trackedPids.clear();
+  const cleanup = async () => {
+    await trackedProcesses.killAll();
     removeDirWithRetry(root);
   };
 
@@ -185,14 +179,37 @@ export function createRelaySandbox(prefix = "cli-harness-relay-") {
     workDir,
     outDir,
     env,
-    trackPid: (pid) => {
-      if (Number.isInteger(pid) && pid > 0) trackedPids.add(pid);
-    },
+    trackPid: trackedProcesses.track,
     installDriver,
     writeConfig,
     writeBrief,
     initGitRepo,
     cleanup,
+  };
+}
+
+export function watchPidsFile(sb, pidsFile) {
+  if (!pidsFile) return () => {};
+  let tracked = false;
+  const tryTrack = () => {
+    if (tracked || !fs.existsSync(pidsFile)) return;
+    try {
+      const info = JSON.parse(fs.readFileSync(pidsFile, "utf8"));
+      tracked = true;
+      clearInterval(poll);
+      sb.trackPid(info.pid);
+      for (const cpid of info.childPids ?? []) sb.trackPid(cpid);
+    } catch (err) {
+      if (err?.code !== "ENOENT" && err?.code !== "EPERM" && err?.code !== "EBUSY" && !(err instanceof SyntaxError)) {
+        throw err;
+      }
+    }
+  };
+  const poll = setInterval(tryTrack, 20);
+  poll.unref();
+  return () => {
+    clearInterval(poll);
+    tryTrack();
   };
 }
 

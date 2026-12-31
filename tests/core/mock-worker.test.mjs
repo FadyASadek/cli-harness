@@ -6,6 +6,8 @@ import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { createTrackedProcesses } from "../helpers/tracked-processes.mjs";
+
 const MOCK_WORKER_PATH = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
@@ -13,7 +15,7 @@ const MOCK_WORKER_PATH = path.resolve(
   "mock-worker.mjs",
 );
 const tempDirs = [];
-const spawnedPids = [];
+const trackedProcesses = createTrackedProcesses();
 
 function makeTempDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cli-harness-mock-"));
@@ -21,19 +23,8 @@ function makeTempDir() {
   return dir;
 }
 
-function killPidBestEffort(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return;
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {
-    // Already exited.
-  }
-}
-
-afterEach(() => {
-  while (spawnedPids.length > 0) {
-    killPidBestEffort(spawnedPids.pop());
-  }
+afterEach(async () => {
+  await trackedProcesses.killAll();
   while (tempDirs.length > 0) {
     fs.rmSync(tempDirs.pop(), { recursive: true, force: true });
   }
@@ -122,21 +113,18 @@ describe("tests/fixtures/mock-worker.mjs shared fixture capabilities", () => {
         MOCK_WORKER_PIDS_FILE: pidsFile,
       },
     });
-    spawnedPids.push(child.pid);
+    trackedProcesses.track(child.pid);
 
     await waitForFile(pidsFile);
     const info = JSON.parse(fs.readFileSync(pidsFile, "utf8"));
     assert.equal(info.pid, child.pid);
     assert.equal(info.childPids.length, 1);
-    spawnedPids.push(info.childPids[0]);
+    trackedProcesses.track(info.childPids[0]);
 
     if (process.platform !== "win32") {
       child.kill("SIGTERM");
       await new Promise((resolve) => setTimeout(resolve, 100));
       assert.equal(child.exitCode, null, "mock worker configured with ignoreSigterm must survive SIGTERM");
     }
-
-    killPidBestEffort(info.childPids[0]);
-    killPidBestEffort(child.pid);
   });
 });

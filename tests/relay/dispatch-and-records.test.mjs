@@ -79,9 +79,9 @@ function readResult(outDir) {
   return JSON.parse(fs.readFileSync(path.join(outDir, "result.json"), "utf8"));
 }
 
-afterEach(() => {
+afterEach(async () => {
   while (sandboxes.length > 0) {
-    sandboxes.pop().cleanup();
+    await sandboxes.pop().cleanup();
   }
 });
 
@@ -516,6 +516,7 @@ describe("relay git touchedFiles, worker_unavailable, records, and hostile paths
       }
       return null;
     }, 15_000);
+    sb.trackPid(liveRec.workerPid);
     assert.equal(liveRec.status, "running");
     assert.equal(liveRec.relayPid, child.pid);
     fs.writeFileSync(stopFile, "done\n", "utf8");

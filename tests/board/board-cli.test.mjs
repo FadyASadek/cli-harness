@@ -15,13 +15,14 @@ import { parseChecklist } from "../../live-board/lib/checklist.mjs";
 import { acquireLock, isPidAlive, releaseLockSync } from "../../live-board/lib/lock-file.mjs";
 import { BOARD_APP_ID, BOARD_VERSION, probeBoardHealth } from "../../live-board/lib/server-health.mjs";
 import { readServerState, stopBoardServer, writeServerState } from "../../live-board/lib/server-state.mjs";
+import { createTrackedProcesses } from "../helpers/tracked-processes.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CLI_SCRIPT = path.join(REPO_ROOT, "live-board", "board-cli.mjs");
 
 const tempDirs = [];
 const trackedEnvs = [];
-const trackedPids = [];
+const trackedProcesses = createTrackedProcesses();
 const activeClosers = [];
 
 function makeSandbox() {
@@ -56,15 +57,6 @@ async function allocateFreePort() {
   return port;
 }
 
-function killPidBestEffort(pid) {
-  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return;
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {
-    // Already exited.
-  }
-}
-
 afterEach(async () => {
   while (activeClosers.length > 0) {
     await activeClosers.pop()();
@@ -77,9 +69,7 @@ afterEach(async () => {
       // Best-effort cleanup.
     }
   }
-  while (trackedPids.length > 0) {
-    killPidBestEffort(trackedPids.pop());
-  }
+  await trackedProcesses.killAll();
   while (tempDirs.length > 0) {
     fs.rmSync(tempDirs.pop(), { recursive: true, force: true });
   }
@@ -203,7 +193,7 @@ describe("live-board/board-cli.mjs help, open, status, link, and stop", { timeou
 
     const health = await probeBoardHealth(port);
     assert.equal(health.status, BOARD_APP_ID);
-    trackedPids.push(health.pid);
+    trackedProcesses.track(health.pid);
 
     const paths = harnessPaths(env);
     const sessionPath = path.join(paths.sessions, "acme-shop--checkout-flow.json");
@@ -278,7 +268,7 @@ describe("live-board/board-cli.mjs help, open, status, link, and stop", { timeou
     assert.equal(opened.code, 0, `open failed: ${opened.stderr}`);
     const health = await probeBoardHealth(port);
     assert.equal(health.status, BOARD_APP_ID);
-    trackedPids.push(health.pid);
+    trackedProcesses.track(health.pid);
 
     const realState = readServerState(env);
     assert.ok(realState);
@@ -364,7 +354,7 @@ describe("live-board/board-cli.mjs help, open, status, link, and stop", { timeou
     assert.equal(o1.code, 0, `o1 failed: ${o1.stderr}`);
     assert.equal(o2.code, 0, `o2 failed: ${o2.stderr}`);
     const health = await probeBoardHealth(port);
-    trackedPids.push(health.pid);
+    trackedProcesses.track(health.pid);
     assert.deepEqual(
       fs.readdirSync(paths.sessions).filter((f) => f.endsWith(".json")),
       ["acme-shop--parallel-open.json"],

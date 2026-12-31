@@ -14,6 +14,7 @@ import { ensureServer } from "../../live-board/ensure-server.mjs";
 import { isPidAlive } from "../../live-board/lib/lock-file.mjs";
 import { BOARD_APP_ID, BOARD_VERSION, probeBoardHealth } from "../../live-board/lib/server-health.mjs";
 import { readServerState, stopBoardServer } from "../../live-board/lib/server-state.mjs";
+import { createTrackedProcesses } from "../helpers/tracked-processes.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ENSURE_SCRIPT = path.join(REPO_ROOT, "live-board", "ensure-server.mjs");
@@ -25,7 +26,7 @@ const START_LIMIT_MS = 20_000;
 const tempDirs = [];
 const activeClosers = [];
 const trackedEnvs = [];
-const trackedPids = [];
+const trackedProcesses = createTrackedProcesses();
 
 function makeSandbox() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cli-harness-ensure-"));
@@ -48,15 +49,6 @@ async function allocateFreePort() {
   return port;
 }
 
-function killPidBestEffort(pid) {
-  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return;
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {
-    // Already exited.
-  }
-}
-
 afterEach(async () => {
   while (activeClosers.length > 0) {
     await activeClosers.pop()();
@@ -69,9 +61,7 @@ afterEach(async () => {
       // Best-effort cleanup.
     }
   }
-  while (trackedPids.length > 0) {
-    killPidBestEffort(trackedPids.pop());
-  }
+  await trackedProcesses.killAll();
   while (tempDirs.length > 0) {
     fs.rmSync(tempDirs.pop(), { recursive: true, force: true });
   }
@@ -126,7 +116,7 @@ describe("live-board/ensure-server.mjs detached start, version restart, and race
     const health1 = await probeBoardHealth(port);
     assert.equal(health1.status, BOARD_APP_ID);
     assert.equal(health1.version, BOARD_VERSION);
-    trackedPids.push(health1.pid);
+    trackedProcesses.track(health1.pid);
     assert.equal(isPidAlive(health1.pid), true);
 
     const state = readServerState(env);
@@ -173,7 +163,7 @@ describe("live-board/ensure-server.mjs detached start, version restart, and race
 
     const health = await probeBoardHealth(port);
     assert.equal(health.status, BOARD_APP_ID);
-    trackedPids.push(health.pid);
+    trackedProcesses.track(health.pid);
 
     // On Windows, rmdirSync throws EBUSY if the server inherited callerDir as cwd.
     fs.rmdirSync(callerDir);
@@ -188,7 +178,8 @@ describe("live-board/ensure-server.mjs detached start, version restart, and race
       ensureServer({ port: coldPort, env: coldEnv }),
       ensureServer({ port: coldPort, env: coldEnv }),
     ]);
-    trackedPids.push(inProcA.pid);
+    trackedProcesses.track(inProcA.pid);
+    trackedProcesses.track(inProcB.pid);
     assert.equal(inProcA.pid, inProcB.pid);
     assert.equal([inProcA.started, inProcB.started].filter(Boolean).length, 1);
   });
@@ -210,7 +201,7 @@ describe("live-board/ensure-server.mjs detached start, version restart, and race
       windowsHide: true,
       stdio: "ignore",
     });
-    trackedPids.push(oldChild.pid);
+    trackedProcesses.track(oldChild.pid);
 
     const deadline = Date.now() + 8_000;
     let oldHealth = null;
@@ -227,7 +218,7 @@ describe("live-board/ensure-server.mjs detached start, version restart, and race
     assert.equal(oldHealth.pid, oldChild.pid);
 
     const upgraded = await ensureServer({ port, env });
-    trackedPids.push(upgraded.pid);
+    trackedProcesses.track(upgraded.pid);
     assert.equal(upgraded.started, true);
     assert.equal(upgraded.restarted, true);
     assert.equal(upgraded.version, BOARD_VERSION);
