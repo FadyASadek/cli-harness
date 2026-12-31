@@ -907,6 +907,38 @@ describe("lib/run-records.mjs kill settling", () => {
     assert.deepEqual(killed, [workerPid, lateChildPid]);
   });
 
+  it("spares a process whose parent reused the PID of a target that already ended", async () => {
+    const lateChild = { pid: lateChildPid, parentPid: workerPid, startId: workerStartId + 100 };
+    const unrelated = { pid: 52_009, parentPid: workerPid, name: "unrelated-service", startId: workerStartId + 900 };
+    const snapshots = [[worker, lateChild], [lateChild], [lateChild, unrelated], [unrelated]];
+
+    const { result, disk, killed } = await runSettlingSweep({
+      runId: "settle-reused-parent",
+      postKillMap: (step) => makeProcMap(snapshots[Math.min(step, snapshots.length) - 1]),
+    });
+
+    assert.deepEqual(result, { ended: 1, exited: 0, refused: 0 });
+    assert.equal(disk.status, "orphan_ended");
+    assert.deepEqual(killed, [workerPid, lateChildPid]);
+  });
+
+  it("ends a late child that a slow query reports only after the settle limit", async () => {
+    const lateChild = { pid: lateChildPid, parentPid: workerPid, startId: workerStartId + 100 };
+
+    const { result, disk, killed } = await runSettlingSweep({
+      runId: "settle-slow-query",
+      postKillMap: async (step) => {
+        if (step === 1) return makeProcMap([worker]);
+        await new Promise((resolve) => setTimeout(resolve, 2_100));
+        return makeProcMap([lateChild]);
+      },
+    });
+
+    assert.deepEqual(result, { ended: 0, exited: 0, refused: 1 });
+    assert.equal(disk.terminateRefused, true);
+    assert.deepEqual(killed, [workerPid, lateChildPid]);
+  });
+
   it("marks terminateRefused in bounded time when a killed worker never disappears", async () => {
     const { result, disk, killed, elapsedMs } = await runSettlingSweep({
       runId: "settle-never-exits",
